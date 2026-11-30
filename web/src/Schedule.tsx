@@ -15,6 +15,7 @@ import {
   Download,
   Flag,
   FolderPlus,
+  GripVertical,
   Link2,
   Maximize2,
   Plus,
@@ -47,6 +48,7 @@ import {
   group,
   insert,
   move,
+  moveTo,
   parsePaste,
   remove,
   renamePhase,
@@ -87,6 +89,10 @@ const ROW = 38;
 const HEAD = 46;
 const SCALES = { day: 30, week: 11, month: 3.2 } as const;
 type Scale = keyof typeof SCALES | "fit";
+type DropTarget =
+  | { task: number; after: boolean; y: number }
+  | { phase: string; before: boolean; y: number; height: number }
+  | { end: true; y: number };
 type Timeline = { schedule: Scheduled[]; phases: Phase[] };
 type Active = { kind: "task"; id: number } | { kind: "phase"; code: string };
 type Problem = { message: string; info?: ErrorInfo };
@@ -146,8 +152,8 @@ function stableJson(value: unknown): string {
 
 const COLS_KEY = "civil-schedule-columns";
 const DEFAULT_COLS = { name: 220, preds: 220 };
-// Selection, EDT, Días, Inicio, Fin and the table's border.
-const FIXED_COLS = 28 + 42 + 44 + 54 + 54 + 1;
+// Handle and selection, EDT, Días, Inicio, Fin and the table's border.
+const FIXED_COLS = 44 + 42 + 44 + 54 + 54 + 1;
 const clampCol = (n: number) => Math.round(Math.min(640, Math.max(120, n)));
 
 /** Drag handle on the right edge of a column header; arrows also work,
@@ -515,6 +521,106 @@ export function Schedule({
     y: number;
   } | null>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
+  // A row being dragged by its handle to another position.
+  const [rowDrag, setRowDrag] = useState<{
+    id: number;
+    target: DropTarget | null;
+  } | null>(null);
+  // Where the pointer is during a row drag; null until it first moves.
+  const dragPoint = useRef<{ x: number; y: number } | null>(null);
+  // While the pointer rests near an edge, keep scrolling and re-aim.
+  useEffect(() => {
+    if (!rowDrag) return;
+    const id = rowDrag.id;
+    const timer = setInterval(() => {
+      if (!dragPoint.current) return;
+      const { x, y } = dragPoint.current;
+      if (edgeScroll(y))
+        setRowDrag((d) => (d ? { id, target: rowTarget(x, y, id) } : d));
+    }, 30);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowDrag?.id]);
+
+  function rowTarget(x: number, y: number, id: number): DropTarget | null {
+    const box = rowsRef.current?.getBoundingClientRect();
+    if (!box) return null;
+    // Below the last row: the very end of the schedule, outside any phase.
+    const pane = scroller.current?.getBoundingClientRect();
+    if (
+      y > box.bottom - 2 &&
+      y < box.bottom + 60 &&
+      pane &&
+      x >= pane.left &&
+      x <= pane.right
+    )
+      return { end: true, y: box.height };
+    const el = (
+      document.elementFromPoint(x, y) as HTMLElement | null
+    )?.closest<HTMLElement>("[data-row-task],[data-row-phase]");
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const phase = el.dataset.rowPhase;
+    // The top third of a phase header drops above it (outside the phase);
+    // the rest drops inside it.
+    if (phase !== undefined) {
+      const before = y < r.top + r.height / 3;
+      return { phase, before, y: r.top - box.top, height: r.height };
+    }
+    const task = Number(el.dataset.rowTask);
+    if (task === id) return null;
+    const after = y > r.top + r.height / 2;
+    return { task, after, y: (after ? r.bottom : r.top) - box.top };
+  }
+
+  // Near the top or bottom edge, scroll so off-screen rows can be reached.
+  function edgeScroll(y: number) {
+    const pane = scroller.current;
+    const step = 12;
+    const before = (pane?.scrollTop ?? 0) + window.scrollY;
+    if (pane && pane.scrollHeight > pane.clientHeight) {
+      const box = pane.getBoundingClientRect();
+      if (y < box.top + 40) pane.scrollTop -= step;
+      else if (y > box.bottom - 40) pane.scrollTop += step;
+    }
+    if (y < 40) window.scrollBy(0, -step);
+    else if (y > window.innerHeight - 40) window.scrollBy(0, step);
+    return (pane?.scrollTop ?? 0) + window.scrollY !== before;
+  }
+
+  function dropRow() {
+    const d = rowDrag;
+    setRowDrag(null);
+    if (!d?.target) return;
+    const target:
+      | { task: number; after: boolean }
+      | { phase: string; before: boolean }
+      | { end: true } =
+      "task" in d.target
+        ? { task: d.target.task, after: d.target.after }
+        : "phase" in d.target
+          ? { phase: d.target.phase, before: d.target.before }
+          : { end: true };
+    const next = moveTo(tree, d.id, target);
+    if (next === tree) return;
+    // Open the destination phase first; the renumbering then carries it.
+    if ("phase" in target && !target.before)
+      setFolded((f) => {
+        const open = new Set(f);
+        open.delete(target.phase);
+        return open;
+      });
+    restructure(next);
+  }
+
+  function moveByKeys(e: React.KeyboardEvent, id: number) {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const next = move(tree, id, e.key === "ArrowUp" ? -1 : 1);
+    if (next === tree) return; // already first or last
+    restructure(next);
+    requestAnimationFrame(() => document.getElementById(`grip-${id}`)?.focus());
+  }
   const dragged = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
@@ -1900,6 +2006,24 @@ export function Schedule({
                 ))}
               </svg>
 
+              {rowDrag?.target && (
+                <div
+                  className={
+                    "phase" in rowDrag.target && !rowDrag.target.before
+                      ? "row-drop-into"
+                      : "row-drop-line"
+                  }
+                  style={{
+                    top: rowDrag.target.y,
+                    width: tableWidth + timelineWidth,
+                    height:
+                      "phase" in rowDrag.target && !rowDrag.target.before
+                        ? rowDrag.target.height
+                        : undefined,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
               {visible.map((r) => {
                 if (r.kind === "phase") {
                   const p = phaseRows.get(r.code);
@@ -1908,6 +2032,7 @@ export function Schedule({
                   return (
                     <div
                       key={"p" + r.code}
+                      data-row-phase={r.code}
                       className={
                         "planner-row phase" + (isActive ? " active" : "")
                       }
@@ -2015,6 +2140,7 @@ export function Schedule({
                     data-row-task={r.id}
                     className={
                       "planner-row" +
+                      (rowDrag?.id === r.id ? " dragging" : "") +
                       (isActive ? " active" : "") +
                       (selected.has(r.id) ? " selected" : "") +
                       (c?.critical ? " is-critical" : "") +
@@ -2025,7 +2151,40 @@ export function Schedule({
                       className="planner-cells"
                       onFocus={() => setActive({ kind: "task", id: r.id })}
                     >
-                      <span>
+                      <span className="row-handle">
+                        <button
+                          id={`grip-${r.id}`}
+                          type="button"
+                          className="row-grip"
+                          aria-label={`Mover ${t.name || "la actividad"}: arrástrala o usa las flechas`}
+                          title="Arrastra para cambiar el orden"
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) return;
+                            // Commit a cell being typed while the numbers
+                            // are still the ones it was written against.
+                            (
+                              document.activeElement as HTMLElement | null
+                            )?.blur();
+                            e.preventDefault();
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            dragPoint.current = null;
+                            setRowDrag({ id: r.id, target: null });
+                          }}
+                          onPointerMove={(e) => {
+                            if (rowDrag?.id !== r.id) return;
+                            dragPoint.current = { x: e.clientX, y: e.clientY };
+                            edgeScroll(e.clientY);
+                            setRowDrag({
+                              id: r.id,
+                              target: rowTarget(e.clientX, e.clientY, r.id),
+                            });
+                          }}
+                          onPointerUp={dropRow}
+                          onPointerCancel={() => setRowDrag(null)}
+                          onKeyDown={(e) => moveByKeys(e, r.id)}
+                        >
+                          <GripVertical size={13} />
+                        </button>
                         <input
                           type="checkbox"
                           aria-label={`Seleccionar ${t.name || "actividad nueva"}`}
@@ -2471,12 +2630,40 @@ export function Schedule({
           </span>
         )}
       </div>
-      <p className="field-help">
-        Escribe el nombre y la duración, pulsa Enter para otra fila y Tab para
-        pasar de celda. Puedes pegar varias filas copiadas de Excel (nombre y
-        duración). Selecciona actividades para encadenarlas o agruparlas en una
-        fase. Las fechas se calculan con el inicio y el calendario del proyecto.
-      </p>
+      <details className="planner-help">
+        <summary>¿Cómo se usa esta tabla?</summary>
+        <ul className="planner-tips">
+          <li>
+            <b>Agregar actividades:</b> escribe el nombre y los días, y pulsa
+            Enter para crear la siguiente fila.
+          </li>
+          <li>
+            <b>Desde Excel:</b> copia en Excel las columnas de nombre y días y
+            pégalas aquí con Ctrl+V.
+          </li>
+          <li>
+            <b>Cambiar el orden:</b> arrastra la fila desde el ícono ⋮⋮ junto al
+            número, o usa los botones Subir y Bajar.
+          </li>
+          <li>
+            <b>Una después de otra:</b> marca las casillas de varias actividades
+            y pulsa <i>Encadenar</i>; o escribe el número de la anterior en{" "}
+            <i>Predecesoras</i>.
+          </li>
+          <li>
+            <b>Fases:</b> marca varias actividades y pulsa{" "}
+            <i>Agrupar en fase</i>
+            (por ejemplo «Cimentación»).
+          </li>
+          <li>
+            <b>Fechas:</b> se calculan solas con el inicio del proyecto, los
+            días de trabajo y las dependencias.
+          </li>
+          <li>
+            <b>Equivocaciones:</b> Ctrl+Z deshace y Ctrl+Y rehace.
+          </li>
+        </ul>
+      </details>
 
       {calendarOpen && (
         <CalendarDialog
