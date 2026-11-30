@@ -44,14 +44,22 @@ import { Account } from "./Account";
 import { Trash } from "./Trash";
 import { Settings } from "./Settings";
 
-const modules = [
-  { name: "Resumen", I: LayoutDashboard },
+// The menu follows the work: choose a project, then its steps in order;
+// the trash and the account settings stay at the bottom.
+const general = [
   { name: "Proyectos", I: FolderOpen },
-  { name: "Papelera", I: Trash2 },
+  { name: "Resumen", I: LayoutDashboard },
+] as const;
+const steps = [
   { name: "Tablas de origen", I: Files },
   { name: "Cuantificación", I: Ruler },
   { name: "Programación", I: CalendarRange },
   { name: "Reportes", I: FileBarChart },
+] as const;
+const modules = [
+  ...general,
+  ...steps,
+  { name: "Papelera", I: Trash2 },
 ] as const;
 const description: Record<Page, string> = {
   Resumen: "Una vista integrada de las cantidades y el avance de obra.",
@@ -593,17 +601,22 @@ function App({
       <Plus size={15} /> Nuevo proyecto
     </button>
   );
-  const nav = (subset: (typeof modules)[number][]) =>
-    subset.map(({ name, I }) => (
+  const nav = (subset: readonly (typeof modules)[number][], numbered = false) =>
+    subset.map(({ name, I }, i) => (
       <button
         key={name}
         className={"nav " + (page === name ? "selected" : "")}
-        title={name}
+        title={numbered ? `Paso ${i + 1}: ${name}` : name}
         aria-current={page === name ? "page" : undefined}
         onClick={() => go(name)}
       >
         <I size={18} />
         <span>{name}</span>
+        {numbered && (
+          <small className="nav-step" aria-hidden="true">
+            {i + 1}
+          </small>
+        )}
       </button>
     ));
   return (
@@ -631,16 +644,14 @@ function App({
         </div>
         <div className="nav-group">
           <div className="nav-title">ESPACIO DE TRABAJO</div>
-          {nav(modules.slice(0, 3))}
+          {nav(general)}
         </div>
         <div className="nav-group">
-          <div className="nav-title">MÓDULOS</div>
-          {nav(modules.slice(3))}
+          <div className="nav-title">PASOS DEL PROYECTO</div>
+          {nav(steps, true)}
         </div>
         <div className="side-bottom">
-          <div className="local">
-            <i /> {username}
-          </div>
+          {nav(modules.slice(-1))}
           <button
             className={"nav " + (page === "Configuración" ? "selected" : "")}
             title="Configuración"
@@ -650,6 +661,9 @@ function App({
             <SettingsIcon size={18} />
             <span>Configuración</span>
           </button>
+          <div className="local">
+            <i /> {username}
+          </div>
           <button
             onClick={() => logout().catch((e) => setError(cleanError(e)))}
           >
