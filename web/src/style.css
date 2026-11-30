@@ -3169,3 +3169,54 @@ label.btn:has(input:focus-visible) {
   color: var(--green);
   margin: 0;
 }
+
+/* Fecha límite: a small flag under the date; red when it is missed. */
+.deadline-mark,
+.key-deadline {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 9px solid var(--green);
+}
+.deadline-mark {
+  position: absolute;
+  top: 3px;
+  margin-left: -6px;
+  z-index: 3;
+}
+.deadline-mark.late,
+.key-deadline {
+  border-top-color: #c2412f;
+}
+.planner .date-button.late {
+  color: #b3362b;
+  font-weight: 700;
+}
+.print-deadline {
+  width: 0 !important;
+  height: 0 !important;
+  margin-left: -4px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 6px solid #24664f;
+  top: 0 !important;
+}
+.print-deadline.late {
+  border-top-color: #c2412f;
+}
+.print-legend .print-deadline {
+  margin-left: 0;
+}
+.schedule-legend .key-deadline {
+  width: 0;
+  height: 0;
+  border-radius: 0;
+}
+.print-deadline-note {
+  position: absolute;
+  top: 2px;
+  font-size: 7pt;
+  color: #812e26;
+  white-space: nowrap;
+}

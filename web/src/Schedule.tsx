@@ -1280,8 +1280,24 @@ export function Schedule({
     ...timeline.schedule.map((r) => r.start),
     ...timeline.schedule.flatMap((r) => (r.baseline ? [r.baseline.start] : [])),
   ];
+  // Deadlines widen the chart by at most a year on each side; farther ones
+  // show at the edge (see deadlineLeft).
+  const workStart = Math.min(...starts.map(toDay));
+  const workEnd = Math.max(
+    workStart,
+    ...timeline.schedule.map((r) => toDay(r.finish)),
+  );
+  const nearDeadlines = timeline.schedule.flatMap((r) =>
+    r.deadline &&
+    toDay(r.deadline) >= workStart - 365 &&
+    toDay(r.deadline) <= workEnd + 365
+      ? [r.deadline]
+      : [],
+  );
+  starts.push(...nearDeadlines);
   const ends = [
     ...timeline.schedule.map((r) => r.finish),
+    ...nearDeadlines,
     ...timeline.schedule.flatMap((r) =>
       r.baseline ? [r.baseline.finish] : [],
     ),
@@ -2336,7 +2352,12 @@ export function Schedule({
                             ) : (
                               <button
                                 id={`date-${r.id}-${field}`}
-                                className="cell date-button"
+                                className={
+                                  "cell date-button" +
+                                  (field === "finish" && c?.deadline_late
+                                    ? " late"
+                                    : "")
+                                }
                                 disabled={locked}
                                 aria-disabled={waiting || undefined}
                                 title={
@@ -2512,6 +2533,25 @@ export function Schedule({
                             aria-label={`${t.name}: ${shortDate(c.start)} a ${shortDate(c.finish)}`}
                           ></button>
                         ))}
+                      {c?.deadline && (
+                        <i
+                          className={
+                            "deadline-mark" + (c.deadline_late ? " late" : "")
+                          }
+                          // Off the chart: pinned to its edge.
+                          style={{
+                            left: Math.min(
+                              Math.max(x(c.deadline, true), 0),
+                              timelineWidth,
+                            ),
+                          }}
+                          title={
+                            c.deadline_late
+                              ? `Fecha límite: ${longDate(c.deadline)}. Termina ${days(c.deadline_late)} laborables tarde.`
+                              : `Fecha límite: ${longDate(c.deadline)}. Se cumple.`
+                          }
+                        />
+                      )}
                     </div>
                     {rowError && (
                       <p className="row-error" style={{ left: 8 }}>
@@ -2622,6 +2662,11 @@ export function Schedule({
         {baselineSet && (
           <span>
             <i className="key-baseline" /> Línea base
+          </span>
+        )}
+        {draft.tasks.some((t) => t.deadline) && (
+          <span>
+            <i className="key-deadline" /> Fecha límite
           </span>
         )}
         {draft.status_date && (
@@ -2924,6 +2969,36 @@ function TaskDetails({
                 )}
               </span>
             </label>
+            <label>
+              Fecha límite <small className="muted">(solo avisa)</small>
+              <span className="date-field">
+                <input
+                  type="date"
+                  value={task.deadline ?? ""}
+                  onChange={(e) => patch({ deadline: e.target.value || null })}
+                />
+                {task.deadline && (
+                  <button
+                    aria-label="Quitar la fecha límite"
+                    onClick={() => patch({ deadline: null })}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </span>
+            </label>
+            <p className="muted">
+              Un compromiso que no mueve la actividad: si termina después, se
+              marca en rojo. «Terminar exactamente el», en cambio, la obliga a
+              terminar ese día.
+            </p>
+            {row?.deadline && row.deadline === task.deadline && (
+              <p className={row.deadline_late ? "error" : "notice"}>
+                {row.deadline_late
+                  ? `Termina el ${shortDate(row.finish)}: ${days(row.deadline_late)} laborables después de su fecha límite (${shortDate(row.deadline)}).`
+                  : `Cumple su fecha límite (${shortDate(row.deadline)}).`}
+              </p>
+            )}
           </section>
 
           {task.earliest &&
@@ -3404,6 +3479,13 @@ function PrintSchedule({
 }) {
   const spans = [
     ...[...schedule.values()].map((r) => [r.start, r.finish]),
+    // Deadlines up to a year away widen the sheet; farther ones sit at its edge.
+    ...[...schedule.values()].flatMap((r) =>
+      r.deadline && Math.abs(toDay(r.deadline) - toDay(r.finish)) <= 365
+        ? [[r.deadline, r.deadline]]
+        : [],
+    ),
+
     ...[...phases.values()].map((p) => [p.start, p.finish]),
   ];
   if (!spans.length) return null;
@@ -3541,6 +3623,35 @@ function PrintSchedule({
                         style={{ left: `${t.left}%` }}
                       />
                     ))}
+                    {c.deadline &&
+                      (() => {
+                        const at = pos(c.deadline, true);
+                        const inside = at >= 0 && at <= 100;
+                        return (
+                          <>
+                            <b
+                              className={
+                                "print-deadline" +
+                                (c.deadline_late ? " late" : "")
+                              }
+                              style={{
+                                left: `${Math.min(100, Math.max(0, at))}%`,
+                              }}
+                            />
+                            {/* Off the sheet: the date is written next to it. */}
+                            {!inside && (
+                              <span
+                                className="print-deadline-note"
+                                style={
+                                  at < 0 ? { left: "6px" } : { right: "6px" }
+                                }
+                              >
+                                Límite {day(c.deadline)}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     {c.milestone ? (
                       <b
                         className={
@@ -3578,6 +3689,9 @@ function PrintSchedule({
         </span>
         <span>
           <b className="print-milestone" /> Hito
+        </span>
+        <span>
+          <b className="print-deadline late" /> Fecha límite
         </span>
         <span>Duraciones en días laborables.</span>
       </p>

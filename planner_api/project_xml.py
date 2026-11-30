@@ -134,7 +134,7 @@ def project_xml(name, plan, tasks, phases=()):
             Critical=int(task["critical"]),
             PercentComplete=round(task["progress"]),
         )
-        # MSPDI order: ConstraintType, CalendarUID, ConstraintDate.
+        # MSPDI order: ConstraintType, CalendarUID, ConstraintDate, Deadline.
         constraint = None
         if task.get("fixed_finish"):
             constraint = (3, task["fixed_finish"] + "T" + EVENING)
@@ -146,6 +146,8 @@ def project_xml(name, plan, tasks, phases=()):
             fields(t, CalendarUID=calendar_uid[task["calendar"]])
         if constraint:
             fields(t, ConstraintDate=constraint[1])
+        if task.get("deadline"):
+            fields(t, Deadline=task["deadline"] + "T" + EVENING)
         for link in task["links"]:
             fields(
                 ET.SubElement(t, "PredecessorLink"),
