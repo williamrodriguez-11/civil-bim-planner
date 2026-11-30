@@ -1539,7 +1539,14 @@ form > h3 {
     display: block;
   }
   .top-tools select {
-    max-width: 52vw;
+    max-width: 40vw;
+  }
+  /* The account menu shows just its initial on a phone. */
+  .account-button svg {
+    display: none;
+  }
+  .account-button {
+    padding: 5px;
   }
   .tools .search {
     width: 100%;
@@ -3219,4 +3226,78 @@ label.btn:has(input:focus-visible) {
   font-size: 7pt;
   color: #812e26;
   white-space: nowrap;
+}
+
+/* Account menu in the header: who is signed in, switch account, sign out. */
+.account-menu {
+  position: relative;
+}
+.account-button {
+  gap: 7px;
+  padding: 5px 9px 5px 5px;
+  max-width: 220px;
+}
+.account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.account-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 230px;
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.14);
+}
+.account-who {
+  margin: 4px 8px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.account-who b {
+  color: var(--ink);
+}
+.account-popover button {
+  justify-content: flex-start;
+  border: 0;
+  background: none;
+  padding: 9px 10px;
+  border-radius: 7px;
+}
+.account-popover button:hover,
+.account-popover button:focus-visible {
+  background: var(--soft);
+}
+.account-name {
+  max-width: 150px;
+}
+/* Narrower screens: just the initial, so the header never overflows. */
+@media (max-width: 1100px) {
+  .account-name {
+    display: none;
+  }
+  .account-button {
+    padding-right: 5px;
+  }
 }
