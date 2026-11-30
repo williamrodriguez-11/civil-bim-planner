@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  ChevronDown,
+  LogOut,
+  Users,
   ArrowRight,
   Building2,
   CalendarRange,
@@ -426,7 +429,7 @@ function App({
   logout,
 }: {
   username: string;
-  logout: () => Promise<void>;
+  logout: (switchAccount?: boolean) => Promise<void>;
 }) {
   const selectionKey = "civil-project:" + username;
   const [catalog, setCatalog] = useState<Project[]>([]),
@@ -708,6 +711,13 @@ function App({
             <button title="Actualizar proyecto" onClick={init}>
               <Activity size={16} />
             </button>
+            <AccountMenu
+              username={username}
+              settings={() => go("Configuración")}
+              signOut={(switchAccount) =>
+                logout(switchAccount).catch((e) => setError(cleanError(e)))
+              }
+            />
             <button
               title={dark ? "Modo claro" : "Modo oscuro"}
               aria-label={dark ? "Modo claro" : "Modo oscuro"}
@@ -974,6 +984,144 @@ function App({
     </div>
   );
 }
+/** The account in the header: who is signed in, and the way back to the
+ * sign-in screen to use another account. */
+function AccountMenu({
+  username,
+  settings,
+  signOut,
+}: {
+  username: string;
+  settings: () => void;
+  signOut: (switchAccount: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    box.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  // Google, Apple or Microsoft accounts have an internal name like
+  // «google:3f2a…»; show the provider instead.
+  // Its first characters tell two accounts of the same provider apart.
+  const [, provider, code] =
+    username.match(/^(google|apple|microsoft):(.*)$/) ?? [];
+  const label = provider
+    ? `Cuenta de ${provider[0].toUpperCase()}${provider.slice(1)} (${code.slice(0, 4)})`
+    : username;
+  return (
+    <div className="account-menu" ref={box}>
+      <button
+        className="account-button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Tu cuenta: ${label}`}
+        title="Tu cuenta"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="account-avatar" aria-hidden="true">
+          {label.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="account-name">{label}</span>
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div
+          className="account-popover"
+          role="menu"
+          aria-label="Tu cuenta"
+          // Arrow keys move between options, as in any menu; leaving it
+          // with Tab closes it.
+          onKeyDown={(e) => {
+            // Tab leaves the menu, to the next control on the page.
+            if (e.key === "Tab") {
+              setOpen(false);
+              return;
+            }
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key))
+              return;
+            e.preventDefault();
+            const items = [
+              ...e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                '[role="menuitem"]',
+              ),
+            ];
+            const at = items.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            const next =
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? items.length - 1
+                  : (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+                    items.length;
+            items[next]?.focus();
+          }}
+          onBlur={(e) => {
+            if (!box.current?.contains(e.relatedTarget as Node)) setOpen(false);
+          }}
+        >
+          <p className="account-who">
+            Conectado como <b>{label}</b>
+          </p>
+          <button
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              setOpen(false);
+              settings();
+              // Keep keyboard focus on the menu button, not lost.
+              requestAnimationFrame(() =>
+                box.current
+                  ?.querySelector<HTMLButtonElement>("button")
+                  ?.focus(),
+              );
+            }}
+          >
+            <SettingsIcon size={15} /> Configuración
+          </button>
+          <button
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              setOpen(false);
+              signOut(true);
+            }}
+          >
+            <Users size={15} /> Cambiar de cuenta
+          </button>
+          <button
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              setOpen(false);
+              signOut(false);
+            }}
+          >
+            <LogOut size={15} /> Cerrar sesión
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <Account>
     {(username, logout) => (

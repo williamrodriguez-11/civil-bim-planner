@@ -62,3 +62,48 @@ test("Configuración: avisa si la contraseña actual no es correcta", async ({
   // Still signed in.
   await expect(page.getByRole("heading", { name: "Tu cuenta" })).toBeVisible();
 });
+
+test("Cambiar de cuenta desde el menú de arriba", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "primera", password: "frase de prueba larga" },
+  });
+  await page.request.post("/api/auth/logout");
+  await page.request.post("/api/auth/register", {
+    data: { username: "segunda", password: "frase de prueba larga" },
+  });
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Tu cuenta: segunda" });
+  await menu.click();
+  await expect(page.getByRole("menu", { name: "Tu cuenta" })).toContainText(
+    "Conectado como segunda",
+  );
+  // Arrow keys move between the options.
+  await expect(
+    page.getByRole("menuitem", { name: "Configuración" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitem", { name: "Cambiar de cuenta" }),
+  ).toBeFocused();
+  // Escape closes it.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Cambiar de cuenta" }).click();
+  // Back at the sign-in screen with an empty form.
+  const user = page.getByLabel("Nombre de usuario o correo electrónico");
+  await expect(user).toHaveValue("");
+  await expect(user).toBeFocused();
+  await user.fill("primera");
+  await page.locator("#civil-password").fill("frase de prueba larga");
+  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await expect(
+    page.getByRole("button", { name: "Tu cuenta: primera" }),
+  ).toBeVisible();
+
+  // «Configuración» from the same menu.
+  await page.getByRole("button", { name: "Tu cuenta: primera" }).click();
+  await page.getByRole("menuitem", { name: "Configuración" }).click();
+  await expect(page.getByRole("heading", { name: "Tu cuenta" })).toBeVisible();
+});

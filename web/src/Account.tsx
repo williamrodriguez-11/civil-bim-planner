@@ -8,7 +8,10 @@ type User = { username: string };
 export function Account({
   children,
 }: {
-  children: (username: string, logout: () => Promise<void>) => ReactNode;
+  children: (
+    username: string,
+    logout: (switchAccount?: boolean) => Promise<void>,
+  ) => ReactNode;
 }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,12 +91,17 @@ export function Account({
     setError("");
   }
 
-  async function logout() {
+  /** Back to the sign-in screen; to switch account, with an empty form. */
+  async function logout(switchAccount = false) {
     probed.current = null;
     await api("/auth/logout", { method: "POST" });
     sessionChanged();
     setRegister(false);
     setLeaving(false);
+    setPassword("");
+    setVisible(false);
+    setError("");
+    if (switchAccount) setUsername("");
     setUser(null);
   }
 
@@ -167,6 +175,8 @@ export function Account({
                 required
                 autoComplete="username"
                 autoCapitalize="none"
+                // Empty after «Cambiar de cuenta»: start typing right away.
+                autoFocus={!username}
                 maxLength={254}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}

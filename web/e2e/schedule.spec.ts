@@ -308,7 +308,7 @@ test("Como en Project: fechas en la tabla, predecesoras por número y enlazar ar
 
 test("Deshacer y rehacer cambios del cronograma", async ({ page }) => {
   await page.request.post("/api/auth/register", {
-    data: { username: "deshacer", password: "prueba de calendario" },
+    data: { username: "historial", password: "prueba de calendario" },
   });
   await page.request.post("/api/projects", { data: { name: "Obra" } });
   await page.goto("/");
