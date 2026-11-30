@@ -476,3 +476,49 @@ test("Importar un XML de Microsoft Project", async ({ page }) => {
   });
   await expect(page.getByRole("alert")).toContainText("Microsoft Project");
 });
+
+test("Cambiar el orden de las filas arrastrándolas", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "ordenar", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Inicio del proyecto").fill("2026-11-02");
+  await page.getByLabel("Primera actividad").fill("Columnas");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Zapatas");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Vigas");
+  const order = () =>
+    page
+      .locator("[data-row-task] input[aria-label^='Nombre de la actividad']")
+      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  await expect.poll(order).toEqual(["Columnas", "Zapatas", "Vigas"]);
+
+  // Drag «Zapatas» by its handle above «Columnas».
+  const grip = page.getByRole("button", { name: /^Mover Zapatas/ });
+  const target = page.locator("[data-row-task]").first();
+  const g = (await grip.boundingBox())!;
+  const t = (await target.boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(t.x + 200, t.y + 4, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(order).toEqual(["Zapatas", "Columnas", "Vigas"]);
+  await expect(
+    page.getByLabel("Nombre de la actividad 1", { exact: true }),
+  ).toHaveValue("Zapatas");
+
+  // With the keyboard: arrows on the handle.
+  await page.getByRole("button", { name: /^Mover Vigas/ }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(order).toEqual(["Zapatas", "Vigas", "Columnas"]);
+  await expect(
+    page.getByRole("button", { name: /^Mover Vigas/ }),
+  ).toBeFocused();
+
+  // And Ctrl+Z puts it back.
+  await page.keyboard.press("Control+z");
+  await expect.poll(order).toEqual(["Zapatas", "Columnas", "Vigas"]);
+});

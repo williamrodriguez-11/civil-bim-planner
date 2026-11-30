@@ -2134,7 +2134,7 @@ button.danger:hover {
   flex: 0 0 var(--table-w);
   width: var(--table-w);
   display: grid;
-  grid-template-columns: 28px 42px var(--name-w, 220px) 44px 54px 54px var(
+  grid-template-columns: 44px 42px var(--name-w, 220px) 44px 54px 54px var(
       --preds-w,
       220px
     );
@@ -2547,7 +2547,7 @@ button.danger:hover {
 /* A planner too narrow for every column (decided by its own width, the
    same measure that sizes the table). */
 .planner-scroll.compact .planner-cells {
-  grid-template-columns: 28px 34px minmax(120px, 1fr) 54px 0 0 minmax(
+  grid-template-columns: 44px 34px minmax(120px, 1fr) 54px 0 0 minmax(
       90px,
       0.8fr
     );
@@ -3082,4 +3082,68 @@ label.btn:has(input:focus-visible) {
 .import-notes {
   margin: 6px 0 0;
   padding-left: 18px;
+}
+
+/* Drag a row by its handle to change the order. */
+.planner-cells .row-handle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+}
+.row-grip {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0.6;
+}
+.planner-row:hover .row-grip,
+.row-grip:focus-visible {
+  opacity: 1;
+}
+.planner-row.dragging {
+  opacity: 0.5;
+}
+.planner-row.dragging .row-grip {
+  cursor: grabbing;
+}
+.row-drop-line,
+.row-drop-into {
+  position: absolute;
+  left: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+.row-drop-line {
+  height: 0;
+  border-top: 3px solid var(--green);
+  margin-top: -1.5px;
+}
+.row-drop-into {
+  border: 2px dashed var(--green);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+}
+.planner-tips {
+  margin: 14px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.planner-help {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.planner-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+  margin: 0;
 }

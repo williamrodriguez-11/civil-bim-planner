@@ -106,6 +106,8 @@ Si dos ventanas modifican el mismo proyecto, la segunda recibe un aviso para act
 La tabla editable y el diagrama de Gantt comparten filas: desplazarse, seleccionar o plegar una fase afecta a ambos.
 
 - **Cargar actividades:** escribe el nombre y la duración (días laborables; 0 crea un hito). Enter añade otra fila, Tab pasa de celda y las flechas cambian de fila. Puedes pegar varias filas copiadas de Excel (columnas *nombre* y *duración*; la fila de encabezados se omite).
+- **Cambiar el orden arrastrando:** cada fila tiene un asa (⋮⋮) junto a la casilla. Arrástrala hasta otra fila (la línea verde marca dónde quedará), sobre una fase para meterla en ella, por encima de una fase para dejarla fuera, o debajo de la última fila para llevarla al final. Con el asa enfocada, las flechas ↑ ↓ también la mueven. Cambiar el orden no cambia las dependencias; Ctrl+Z lo deshace.
+- **Ayuda:** «¿Cómo se usa esta tabla?», al pie, resume los pasos básicos.
 - **Fases y orden:** selecciona actividades (Mayús+clic selecciona un rango) y pulsa *Agrupar en fase* (por ejemplo «Cimentación», «Estructura», «Instalaciones») o *Encadenar* para vincularlas en orden con fin a comienzo. Los códigos EDT se renumeran solos.
 - **Deshacer y rehacer:** botones *Deshacer* y *Rehacer* o Ctrl+Z / Ctrl+Y (también Ctrl+Mayús+Z). Guarda hasta 100 pasos; lo escrito seguido en una misma celda cuenta como un paso. Si deshaces hasta lo guardado, no queda nada por guardar.
 - **Ancho de columnas:** arrastra el borde derecho del encabezado *Actividad* o *Predecesoras* (o usa las flechas con el borde enfocado); doble clic vuelve al ancho normal. El ancho se recuerda en el navegador y siempre deja visible parte del Gantt.

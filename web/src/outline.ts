@@ -230,6 +230,45 @@ export function move(tree: Node[], id: number, step: -1 | 1): Node[] {
   return next;
 }
 
+/** Move an activity next to another one (before or after it), to the end
+ * of a phase, or just before a phase (outside it). */
+/** Where a dragged activity goes. */
+export type Target =
+  | { task: number; after: boolean }
+  | { phase: string; before?: boolean }
+  | { end: true };
+
+function placeTask(tree: Node[], id: number, target: Target): Node[] {
+  if ("task" in target && target.task === id) return tree;
+  if ("end" in target) return [...remove(tree, [id]), { kind: "task", id }];
+  const without = remove(tree, [id]);
+  const node: Node = { kind: "task", id };
+  if ("task" in target) {
+    const spot = locate(without, isTask(target.task));
+    if (!spot) return tree;
+    spot.list.splice(spot.index + (target.after ? 1 : 0), 0, node);
+    return without;
+  }
+  const spot = locate(without, isPhase(target.phase));
+  if (!spot) return tree;
+  // Just above a phase: beside it, outside it.
+  if (target.before) {
+    spot.list.splice(spot.index, 0, node);
+    return without;
+  }
+  (spot.list[spot.index] as Extract<Node, { kind: "phase" }>).children.push(
+    node,
+  );
+  return without;
+}
+
+/** Like placeTask, but a drop that leaves everything where it was returns
+ * the same tree, so it is not recorded as a change. */
+export function moveTo(tree: Node[], id: number, target: Target): Node[] {
+  const next = placeTask(tree, id, target);
+  return JSON.stringify(next) === JSON.stringify(tree) ? tree : next;
+}
+
 /** Link each selected activity to the previous one (finish to start), in
  * the order shown. Existing links between them are kept. */
 export function chain(tasks: Task[], ids: number[], order: number[]): Task[] {
