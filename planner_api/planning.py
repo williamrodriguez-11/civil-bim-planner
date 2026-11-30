@@ -165,6 +165,14 @@ def validate(plan):
         raise ScheduleError("La fecha inicial debe estar entre 1900 y 2199.")
     ids, codes = {}, {}
     for t in plan.tasks:
+        if t.deadline and not (
+            plan.start - timedelta(3650) <= t.deadline and t.deadline.year <= 2199
+        ):
+            raise ScheduleError(
+                f"{t.name}: la fecha límite debe estar entre diez años antes del inicio y 2199.",
+                t.id,
+                "deadline",
+            )
         if t.id in ids:
             raise ScheduleError(f"{t.name}: el identificador está repetido.", t.id, "id")
         ids[t.id] = t
@@ -405,6 +413,20 @@ def schedule(plan: Plan, sources, today=None):
             # calendar days.
             "spanned": non_working(c, first, last) if d else [],
         }
+        if t.deadline:
+            # Working days past the deadline (0 when it is met).
+            late = 0
+            if last > t.deadline:
+                # Working days in (deadline, finish], from the calendar's
+                # index; days before the project start (at most ten years,
+                # see validate) are counted one by one.
+                late = c.work((last, 1)) - c.work((t.deadline, 1))
+                day = t.deadline + timedelta(1)
+                while day < c.origin:
+                    late += c.works(day)
+                    day += timedelta(1)
+                late = max(1, late)
+            row["deadline_late"] = late
         base = plan.baseline.get(i)
         if base:
             # Count from the earliest date involved: the baseline may be

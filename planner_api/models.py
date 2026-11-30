@@ -101,6 +101,8 @@ class Task(Input):
     duration: int = Field(1, ge=0, le=3650)
     earliest: date | None = None
     fixed_finish: date | None = None
+    # Fecha límite (Deadline in Project): only warns, never moves the task.
+    deadline: date | None = None
     progress: float = Field(0, ge=0, le=100)
     links: list[Link] = []
     quantity: QuantityLink | None = None

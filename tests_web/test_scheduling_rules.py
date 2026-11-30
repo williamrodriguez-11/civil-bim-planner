@@ -406,5 +406,35 @@ class Errors(unittest.TestCase):
         )
 
 
+
+class Deadlines(unittest.TestCase):
+    def test_deadline_warns_without_moving_the_activity(self):
+        # 5 days from Monday 2 Nov: finishes Friday 6.
+        on_time = run(plan(task(1, "1", 5, deadline="2026-11-06")))[1]
+        self.assertEqual(on_time["finish"], "2026-11-06")
+        self.assertEqual(on_time["deadline_late"], 0)
+        # Deadline Wednesday 4: two working days late, same dates.
+        late = run(plan(task(1, "1", 5, deadline="2026-11-04")))[1]
+        self.assertEqual((late["start"], late["finish"]), ("2026-11-02", "2026-11-06"))
+        self.assertEqual(late["deadline_late"], 2)
+        # Over a weekend only working days count: deadline Friday 6, finish
+        # Tuesday 10 = Monday and Tuesday late.
+        weekend = run(plan(task(1, "1", 7, deadline="2026-11-06")))[1]
+        self.assertEqual(weekend["finish"], "2026-11-10")
+        self.assertEqual(weekend["deadline_late"], 2)
+        # No deadline, no field.
+        self.assertNotIn("deadline_late", run(plan(task(1, "1", 5)))[1])
+
+    def test_deadline_before_the_project_and_far_away(self):
+        # Deadline the Friday before the start: the whole week is late.
+        early = run(plan(task(1, "1", 5, deadline="2026-10-30")))[1]
+        self.assertEqual(early["deadline_late"], 5)
+        with self.assertRaises(ScheduleError) as caught:
+            run(plan(task(1, "1", 5, deadline="1990-01-01")))
+        self.assertEqual(caught.exception.field, "deadline")
+        with self.assertRaises(ScheduleError):
+            run(plan(task(1, "1", 5, deadline="2400-01-01")))
+
+
 if __name__ == "__main__":
     unittest.main()

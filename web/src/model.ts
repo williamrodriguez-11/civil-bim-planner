@@ -74,6 +74,8 @@ export interface Task {
   duration: number;
   earliest: string | null;
   fixed_finish?: string | null;
+  /** Fecha límite: only warns when the activity finishes later. */
+  deadline?: string | null;
   progress: number;
   links: Link[];
   /** Name of one of the plan's calendars; empty = project calendar. */
@@ -125,6 +127,8 @@ export interface Scheduled extends Task {
   at_day_end?: boolean;
   late_start?: string;
   late_finish?: string;
+  /** Working days past the deadline (0 = met); absent without deadline. */
+  deadline_late?: number;
   driver?: Driver;
   shifted?: DayNote[];
   spanned?: DayNote[];

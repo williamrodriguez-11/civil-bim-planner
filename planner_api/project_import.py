@@ -196,6 +196,7 @@ def plan_from_xml(data: bytes, current: Plan, durations=None):
         "elapsed_tasks": 0,
         "quantity": 0,
         "inactive": 0,
+        "deadlines": 0,
     }
     inactive = set()
     skip_below = None
@@ -270,6 +271,13 @@ def plan_from_xml(data: bytes, current: Plan, durations=None):
         ):
             task["earliest"] = placed
             skipped["manual"] += 1
+        deadline = _day(_text(node, "Deadline"))
+        if deadline:
+            # The same range the scheduler accepts; otherwise left out.
+            if (start - deadline).days <= 3650 and deadline.year <= 2199:
+                task["deadline"] = deadline
+            else:
+                skipped["deadlines"] += 1
         cal = _int(node, "CalendarUID", -1)
         if cal not in (-1, project_uid) and cal in calendars:
             own = resolved(cal)
@@ -364,6 +372,10 @@ def plan_from_xml(data: bytes, current: Plan, durations=None):
     if skipped["elapsed"]:
         notes.append(
             f"{skipped['elapsed']} esperas en días corridos se pasaron a días laborables; revisa esas fechas."
+        )
+    if skipped["deadlines"]:
+        notes.append(
+            f"Se omitieron {skipped['deadlines']} fechas límite muy lejanas (más de diez años antes del inicio o después de 2199)."
         )
     if skipped["inactive"]:
         notes.append(

@@ -522,3 +522,36 @@ test("Cambiar el orden de las filas arrastrándolas", async ({ page }) => {
   await page.keyboard.press("Control+z");
   await expect.poll(order).toEqual(["Zapatas", "Columnas", "Vigas"]);
 });
+
+test("Fecha límite: avisa sin mover la actividad", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "limite", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Inicio del proyecto").fill("2026-11-02");
+  await page.getByLabel("Primera actividad").fill("Losa");
+  await page.getByLabel("Duración en días laborables de Losa").fill("5");
+  const finish = page.getByRole("button", { name: /^Fin de Losa:/ });
+  await expect(finish).toHaveText("6 nov");
+
+  await page.getByLabel("Nombre de la actividad 1", { exact: true }).focus();
+  await page
+    .getByLabel("Fecha límite (solo avisa)", { exact: true })
+    .fill("2026-11-04");
+  await expect(
+    page.getByText("2 días laborables después de su fecha límite"),
+  ).toBeVisible();
+  // Same dates: it only warns.
+  await expect(finish).toHaveText("6 nov");
+  await expect(finish).toHaveClass(/late/);
+  await expect(page.locator(".deadline-mark.late")).toHaveCount(1);
+
+  await page
+    .getByLabel("Fecha límite (solo avisa)", { exact: true })
+    .fill("2026-11-09");
+  await expect(page.getByText("Cumple su fecha límite")).toBeVisible();
+  await expect(page.locator(".deadline-mark:not(.late)")).toHaveCount(1);
+  await expect(finish).not.toHaveClass(/late/);
+});

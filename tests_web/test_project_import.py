@@ -25,6 +25,7 @@ PLAN = {
             "duration": 3,
             "links": [{"predecessor": 1, "relation": "FS", "lag": 2}],
             "earliest": "2026-11-10",
+            "deadline": "2026-11-12",
         },
         {
             "id": 3,
@@ -145,6 +146,7 @@ class ProjectImport(unittest.TestCase):
         )
         self.assertEqual(tasks[3]["links"][0]["relation"], "SS")
         self.assertEqual(tasks[2]["earliest"], "2026-11-10")
+        self.assertEqual(tasks[2]["deadline"], "2026-11-12")
         self.assertEqual(tasks[3]["calendar"], "Curado")
         self.assertEqual(set(plan["calendars"]["Curado"]["weekdays"]), set(range(7)))
         # Same dates as before the round trip.
@@ -267,6 +269,20 @@ class ProjectImport(unittest.TestCase):
         self.assertIn("inactivas", text)
         self.assertIn("hitos con duración", text)
         self.assertIn("Lo más tarde posible", text)
+
+    def test_deadlines_are_imported_and_far_ones_left_out(self):
+        xml = b"""<Project><StartDate>2027-01-04T08:00:00</StartDate><Tasks>
+<Task><UID>1</UID><Name>A</Name><OutlineLevel>1</OutlineLevel><Duration>PT8H0M0S</Duration>
+ <Deadline>2027-01-15T17:00:00</Deadline></Task>
+<Task><UID>2</UID><Name>B</Name><OutlineLevel>1</OutlineLevel><Duration>PT8H0M0S</Duration>
+ <Deadline>2500-01-01T17:00:00</Deadline></Task>
+</Tasks></Project>"""
+        response = self.load(xml)
+        self.assertEqual(response.status_code, 200, response.text)
+        tasks = {t["name"]: t for t in response.json()["plan"]["tasks"]}
+        self.assertEqual(tasks["A"]["deadline"], "2027-01-15")
+        self.assertIsNone(tasks["B"]["deadline"])
+        self.assertIn("fechas límite muy lejanas", " ".join(response.json()["notes"]))
 
     def test_rejects_files_that_are_not_project_xml(self):
         for data, words in (
