@@ -3380,13 +3380,35 @@ label.btn:has(input:focus-visible) {
     background: none;
     border: 0;
   }
-  .compact .storage-text,
-  .compact .storage-close {
+  .compact .storage-text {
     display: none;
+  }
+  /* Still there to fold it, small, on the ring's corner. */
+  .compact .storage-close {
+    top: 0;
+    right: 0;
+    width: 18px;
+    height: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .storage-ring .fill {
     transition: none;
+  }
+}
+/* The storage card folded to one menu line. */
+.storage-folded small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: #c8e795;
+}
+/* Folded menu: the percentage instead of the icon. */
+@media (min-width: 851px) {
+  .compact .storage-folded svg {
+    display: none;
+  }
+  .compact .storage-folded small {
+    margin: 0;
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  HardDrive,
   X,
   ChevronDown,
   LogOut,
@@ -389,24 +390,63 @@ function Reports({ state, mutate }: { state: State; mutate: Mutation }) {
 function StorageCard({
   usage,
   openTrash,
+  expandMenu,
 }: {
   usage: Usage | null;
   openTrash: () => void;
+  /** Opening the details from a folded menu also unfolds the menu. */
+  expandMenu: () => void;
 }) {
-  const [hidden, setHidden] = useState(() => {
+  // Folded to one line with the percentage; it opens again from there.
+  // Remembered in this browser.
+  const [hidden, setHiddenState] = useState(() => {
     try {
-      return sessionStorage.getItem("civil-storage-hidden") === "1";
+      return localStorage.getItem("civil-storage-folded") === "1";
     } catch {
       return false;
     }
   });
+  // After a toggle, the keyboard focus moves to the control that replaced
+  // the one just pressed.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    document.getElementById(hidden ? "storage-open" : "storage-close")?.focus();
+  }, [hidden]);
+  const setHidden = (fold: boolean) => {
+    refocus.current = true;
+    setHiddenState(fold);
+    try {
+      localStorage.setItem("civil-storage-folded", fold ? "1" : "0");
+    } catch {
+      // Not remembered; still works on this page.
+    }
+  };
   if (!usage || usage.capacity === undefined) return null;
   const share = usage.capacity;
   const level = share >= 0.9 ? "full" : share >= 0.7 ? "warning" : "ok";
-  // Closing it lasts this visit; it comes back on its own when space runs low.
-  if (hidden && level === "ok") return null;
   const percent = Math.round(share * 100);
   const shown = share > 0 && percent === 0 ? "<1" : String(percent);
+  // Folded: a single line that opens the card again. Never while space is
+  // running low.
+  if (hidden && level === "ok")
+    return (
+      <button
+        id="storage-open"
+        className="nav storage-folded"
+        title="Mostrar el espacio usado"
+        aria-label={`Espacio usado: ${shown} %. Mostrar detalle`}
+        onClick={() => {
+          expandMenu();
+          setHidden(false);
+        }}
+      >
+        <HardDrive size={18} />
+        <span>Espacio usado</span>
+        <small aria-hidden="true">{shown}%</small>
+      </button>
+    );
   const r = 22;
   const length = 2 * Math.PI * r;
   return (
@@ -417,16 +457,11 @@ function StorageCard({
     >
       {level === "ok" && (
         <button
+          id="storage-close"
           className="storage-close"
-          aria-label="Ocultar el espacio usado"
-          onClick={() => {
-            setHidden(true);
-            try {
-              sessionStorage.setItem("civil-storage-hidden", "1");
-            } catch {
-              // Hidden until the page reloads.
-            }
-          }}
+          aria-label="Reducir el espacio usado"
+          title="Reducir (se vuelve a abrir desde «Espacio usado»)"
+          onClick={() => setHidden(true)}
         >
           <X size={13} />
         </button>
@@ -729,7 +764,11 @@ function App({
           {nav(steps)}
         </div>
         <div className="side-bottom">
-          <StorageCard usage={usage} openTrash={() => go("Papelera")} />
+          <StorageCard
+            usage={usage}
+            openTrash={() => go("Papelera")}
+            expandMenu={() => setCompact(false)}
+          />
           {nav(modules.slice(-1))}
           <button
             className={"nav " + (page === "Configuración" ? "selected" : "")}

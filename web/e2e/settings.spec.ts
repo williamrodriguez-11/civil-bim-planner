@@ -117,11 +117,18 @@ test("Espacio usado al pie del menú", async ({ page }) => {
   await expect(card).toContainText("Espacio usado");
   await expect(card).toContainText("Tus proyectos ocupan");
   await expect(card).toContainText("%");
-  // It can be closed for this visit.
-  await card.getByRole("button", { name: "Ocultar el espacio usado" }).click();
+  // The ✕ folds it to one line, which opens it again; it stays folded
+  // after reloading.
+  await card.getByRole("button", { name: "Reducir el espacio usado" }).click();
   await expect(card).toHaveCount(0);
+  const folded = page.getByRole("button", {
+    name: /^Espacio usado: .*Mostrar detalle$/,
+  });
+  await expect(folded).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("region", { name: "Espacio usado" })).toHaveCount(
-    0,
-  );
+  await expect(folded).toBeVisible();
+  await folded.click();
+  await expect(
+    page.getByRole("region", { name: "Espacio usado" }),
+  ).toContainText("Tus proyectos ocupan");
 });
