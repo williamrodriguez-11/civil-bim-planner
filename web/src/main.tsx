@@ -47,8 +47,8 @@ import { Account } from "./Account";
 import { Trash } from "./Trash";
 import { Settings } from "./Settings";
 
-// The menu follows the work: choose a project, then its steps in order;
-// the trash and the account settings stay at the bottom.
+// The menu: projects first, then the project modules in the order the work
+// is done; the trash and the account settings stay at the bottom.
 const general = [
   { name: "Proyectos", I: FolderOpen },
   { name: "Resumen", I: LayoutDashboard },
@@ -604,22 +604,17 @@ function App({
       <Plus size={15} /> Nuevo proyecto
     </button>
   );
-  const nav = (subset: readonly (typeof modules)[number][], numbered = false) =>
-    subset.map(({ name, I }, i) => (
+  const nav = (subset: readonly (typeof modules)[number][]) =>
+    subset.map(({ name, I }) => (
       <button
         key={name}
         className={"nav " + (page === name ? "selected" : "")}
-        title={numbered ? `Paso ${i + 1}: ${name}` : name}
+        title={name}
         aria-current={page === name ? "page" : undefined}
         onClick={() => go(name)}
       >
         <I size={18} />
         <span>{name}</span>
-        {numbered && (
-          <small className="nav-step" aria-hidden="true">
-            {i + 1}
-          </small>
-        )}
       </button>
     ));
   return (
@@ -650,8 +645,8 @@ function App({
           {nav(general)}
         </div>
         <div className="nav-group">
-          <div className="nav-title">PASOS DEL PROYECTO</div>
-          {nav(steps, true)}
+          <div className="nav-title">MÓDULOS</div>
+          {nav(steps)}
         </div>
         <div className="side-bottom">
           {nav(modules.slice(-1))}
