@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  X,
   ChevronDown,
   LogOut,
   Users,
@@ -383,6 +384,84 @@ function Reports({ state, mutate }: { state: State; mutate: Mutation }) {
     </section>
   );
 }
+/** How full the app's storage is, at the foot of the menu: a ring with the
+ * percentage, what this account takes up, and a way to free space. */
+function StorageCard({
+  usage,
+  openTrash,
+}: {
+  usage: Usage | null;
+  openTrash: () => void;
+}) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return sessionStorage.getItem("civil-storage-hidden") === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (!usage || usage.capacity === undefined) return null;
+  const share = usage.capacity;
+  const level = share >= 0.9 ? "full" : share >= 0.7 ? "warning" : "ok";
+  // Closing it lasts this visit; it comes back on its own when space runs low.
+  if (hidden && level === "ok") return null;
+  const percent = Math.round(share * 100);
+  const shown = share > 0 && percent === 0 ? "<1" : String(percent);
+  const r = 22;
+  const length = 2 * Math.PI * r;
+  return (
+    <section
+      className={"storage-card " + level}
+      aria-label="Espacio usado"
+      title={`Espacio usado: ${shown} %`}
+    >
+      {level === "ok" && (
+        <button
+          className="storage-close"
+          aria-label="Ocultar el espacio usado"
+          onClick={() => {
+            setHidden(true);
+            try {
+              sessionStorage.setItem("civil-storage-hidden", "1");
+            } catch {
+              // Hidden until the page reloads.
+            }
+          }}
+        >
+          <X size={13} />
+        </button>
+      )}
+      <div className="storage-ring">
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r={r} className="track" />
+          <circle
+            cx="28"
+            cy="28"
+            r={r}
+            className="fill"
+            strokeDasharray={length}
+            strokeDashoffset={length * (1 - Math.min(1, share))}
+          />
+        </svg>
+        <b>{shown}%</b>
+      </div>
+      <div className="storage-text">
+        <strong>Espacio usado</strong>
+        <p>
+          {level === "ok"
+            ? `Tus proyectos ocupan ${bytesLabel(usage.total)}.`
+            : "Queda poco espacio en la app. Vacía la papelera o borra reportes viejos: lo que borres deja lugar para lo nuevo, aunque el porcentaje puede tardar en bajar."}
+        </p>
+        {!!usage.trash && (
+          <button className="storage-link" onClick={openTrash}>
+            Revisar la papelera
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function UsageBar({ usage }: { usage: Usage | null }) {
   if (!usage) return null;
   const database = usage.database;
@@ -491,8 +570,9 @@ function App({
   useEffect(() => {
     void init();
   }, []);
+  // Also shown at the foot of the menu, so it is read on every page change
+  // (uploads, reports and the trash change it).
   useEffect(() => {
-    if (page !== "Proyectos" && page !== "Papelera") return;
     let live = true;
     api<Usage>("/usage")
       .then((u) => live && setUsage(u))
@@ -649,6 +729,7 @@ function App({
           {nav(steps)}
         </div>
         <div className="side-bottom">
+          <StorageCard usage={usage} openTrash={() => go("Papelera")} />
           {nav(modules.slice(-1))}
           <button
             className={"nav " + (page === "Configuración" ? "selected" : "")}

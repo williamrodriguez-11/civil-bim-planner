@@ -208,11 +208,22 @@ def database_size(db):
     return db.execute("PRAGMA page_count").fetchone()[0] * page
 
 
+def used_space(db):
+    """Space actually holding data: on SQLite, pages freed by deletions are
+    reused, so they don't count as used."""
+    if database_url():
+        return database_size(db)
+    page = db.execute("PRAGMA page_size").fetchone()[0]
+    pages = db.execute("PRAGMA page_count").fetchone()[0]
+    free = db.execute("PRAGMA freelist_count").fetchone()[0]
+    return (pages - free) * page
+
+
 def check_storage():
     """Warn in the server log when the shared database nears its plan limit."""
     try:
         with connect() as db:
-            used = database_size(db)
+            used = used_space(db)
     except Exception:
         logger.exception("No se pudo medir el tamaño de la base de datos.")
         return None
@@ -269,8 +280,11 @@ def usage(user: Account):
             "reports": reports,
             "projects": projects,
         }
+        used = used_space(db)
+        # Everyone sees how full the app is (a share, not the bytes of
+        # other accounts); the administrator also sees the sizes.
+        result["capacity"] = round(min(1.0, used / storage_limit()), 3)
         if is_admin(user):
-            used = database_size(db)
             result["database"] = {"used": used, "limit": storage_limit()}
         return result
 

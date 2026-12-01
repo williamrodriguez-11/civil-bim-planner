@@ -41,6 +41,7 @@ La app reutiliza hasta cinco conexiones con Neon en lugar de abrir una por consu
 
 No hay cuota por usuario: nadie queda bloqueado mientras quede espacio en la base. Para que no se llene:
 
+- Al pie del menú, la tarjeta **Espacio usado** muestra con un anillo el porcentaje ocupado de la app (para todas las cuentas: solo el porcentaje, no los tamaños de otras) y cuánto ocupan tus proyectos. Se puede cerrar durante la visita; vuelve sola y se pone ámbar al 70 % y roja al 90 %, con un acceso a la papelera. En SQLite no cuenta las páginas liberadas que se reutilizan.
 - **Proyectos** muestra cuánto ocupan los proyectos de cada cuenta, sus reportes y su papelera.
 - Las papeleras de proyectos y de tablas permiten **Eliminar definitivamente** un elemento o **Vaciar papelera**. Hasta entonces, lo enviado a la papelera sigue ocupando espacio. Eliminar no se puede deshacer.
 - Cada reporte del historial se puede eliminar; las tablas y cantidades no cambian.
