@@ -238,6 +238,8 @@ export interface Usage {
   reports: number;
   projects: Record<string, number>;
   database?: { used: number; limit: number };
+  /** Share of the app's storage in use (0 to 1), for every account. */
+  capacity?: number;
 }
 export const bytesLabel = (n: number) =>
   n < 1024 * 1024

@@ -107,3 +107,21 @@ test("Cambiar de cuenta desde el menú de arriba", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Configuración" }).click();
   await expect(page.getByRole("heading", { name: "Tu cuenta" })).toBeVisible();
 });
+
+test("Espacio usado al pie del menú", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "espacio", password: "frase de prueba larga" },
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Espacio usado" });
+  await expect(card).toContainText("Espacio usado");
+  await expect(card).toContainText("Tus proyectos ocupan");
+  await expect(card).toContainText("%");
+  // It can be closed for this visit.
+  await card.getByRole("button", { name: "Ocultar el espacio usado" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Espacio usado" })).toHaveCount(
+    0,
+  );
+});

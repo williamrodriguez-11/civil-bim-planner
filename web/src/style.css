@@ -366,6 +366,8 @@ aside {
   height: 100dvh;
   padding: 26px 16px 16px;
   z-index: 4;
+  /* On short screens the menu scrolls instead of hiding its last items. */
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -1447,6 +1449,7 @@ form > h3 {
   .compact .nav {
     justify-content: flex-start;
   }
+
   .top-tools {
     gap: 5px;
   }
@@ -3277,5 +3280,113 @@ label.btn:has(input:focus-visible) {
   }
   .account-button {
     padding-right: 5px;
+  }
+}
+
+/* Storage at the foot of the menu. */
+.storage-card {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0 4px 12px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: #22392f;
+  border: 1px solid #31473f;
+  color: #cbdbd0;
+}
+.storage-ring {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+}
+.storage-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.storage-ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+.storage-ring .track {
+  stroke: #31473f;
+}
+.storage-ring .fill {
+  stroke: #c8e795;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+.storage-card.warning .fill {
+  stroke: #e3b04b;
+}
+.storage-card.full .fill {
+  stroke: #ec6a55;
+}
+.storage-ring b {
+  font-size: 12px;
+  color: #e5f8c9;
+}
+.storage-text {
+  min-width: 0;
+  padding-right: 14px;
+  font-size: 12px;
+}
+.storage-text strong {
+  display: block;
+  color: #e5f8c9;
+  font-size: 13px;
+  margin: 2px 0 3px;
+}
+.storage-text p {
+  margin: 0;
+  line-height: 1.4;
+  color: #a6b9ac;
+}
+.storage-link {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c8e795;
+  font-size: 12px;
+  text-decoration: underline;
+  text-align: left;
+}
+.storage-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a6b9ac;
+}
+.storage-close:hover {
+  color: #e5f8c9;
+  background: #264539;
+}
+/* Folded menu (desktop only): just the ring. */
+@media (min-width: 851px) {
+  .compact .storage-card {
+    padding: 8px 0;
+    justify-content: center;
+    background: none;
+    border: 0;
+  }
+  .compact .storage-text,
+  .compact .storage-close {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storage-ring .fill {
+    transition: none;
   }
 }

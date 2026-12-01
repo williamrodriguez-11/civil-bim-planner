@@ -130,7 +130,9 @@ class Storage(unittest.TestCase):
             self.base + "/permanent", headers={"If-Match": str(trashed["revision"])}
         ).raise_for_status()
         self.assertEqual(self.client.get("/api/projects?include_deleted=true").json(), [])
-        self.assertEqual(self.usage(), {"total": 0, "trash": 0, "reports": 0, "projects": {}})
+        usage = self.usage()
+        usage.pop("capacity")
+        self.assertEqual(usage, {"total": 0, "trash": 0, "reports": 0, "projects": {}})
 
     def test_archived_issues_survive_a_category_correction(self):
         sid = self.load("CANT - COLUMNAS.csv", b"N;V\nPB;2\nP1;x")
@@ -329,6 +331,9 @@ class Storage(unittest.TestCase):
 
     def test_database_size_only_for_administrator(self):
         self.assertNotIn("database", self.usage())
+        # Everyone gets the share of the capacity in use, between 0 and 1.
+        self.assertGreaterEqual(self.usage()["capacity"], 0)
+        self.assertLessEqual(self.usage()["capacity"], 1)
         with TestClient(app) as admin:
             self.register(admin, "administradora")
             database = self.usage(admin)["database"]
