@@ -392,6 +392,8 @@ test("Imprimir o guardar el cronograma en PDF", async ({ page }, info) => {
   await expect(sheet.locator("tbody tr")).toHaveCount(3);
   await expect(sheet).toContainText("incluye cambios sin guardar");
   await expect(sheet.locator(".print-milestone").first()).toBeAttached();
+  // Dependency arrows are printed too (two links: two arrowheads).
+  await expect(sheet.locator(".print-arrow")).toHaveCount(2);
 
   // On paper only the sheet shows.
   await page.emulateMedia({ media: "print" });

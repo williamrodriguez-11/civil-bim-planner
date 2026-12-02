@@ -3463,3 +3463,58 @@ label.btn:has(input:focus-visible) {
 .legend-explanation.empty {
   display: none;
 }
+
+/* Dependency arrows in the printed chart (pieces inside each row's cell). */
+.print-table td.p-gantt {
+  position: relative;
+}
+.print-link-v,
+.print-link-h {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.print-link-v {
+  width: 0;
+  border-left: 1px solid #8a9a92;
+}
+.print-link-h {
+  height: 0;
+  border-top: 1px solid #8a9a92;
+}
+.print-link-v.critical,
+.print-link-h.critical {
+  border-color: #b5532a;
+}
+/* Arrowheads: tip on the bar's edge, drawn just outside it. */
+.print-arrow {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+}
+.print-arrow.right {
+  border-left: 5px solid #8a9a92;
+  transform: translateX(-100%);
+}
+.print-arrow.left {
+  border-right: 5px solid #8a9a92;
+}
+.print-arrow.right.milestone {
+  margin-left: -4.5px;
+}
+.print-arrow.left.milestone {
+  margin-left: 4.5px;
+}
+.print-arrow.right.critical {
+  border-left-color: #b5532a;
+}
+.print-arrow.left.critical {
+  border-right-color: #b5532a;
+}
+.print-track {
+  z-index: 2;
+}
