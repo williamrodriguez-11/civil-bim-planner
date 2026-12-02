@@ -3412,3 +3412,20 @@ label.btn:has(input:focus-visible) {
     margin: 0;
   }
 }
+
+/* Gantt zoom and drag-to-move. */
+.zoom-buttons {
+  display: inline-flex;
+  gap: 4px;
+}
+.zoom-buttons button {
+  padding: 8px 9px;
+}
+.planner-track {
+  cursor: grab;
+}
+.planner-rows.panning,
+.planner-rows.panning .planner-track {
+  cursor: grabbing;
+  user-select: none;
+}

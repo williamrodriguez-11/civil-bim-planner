@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,8 @@ import {
   GripVertical,
   Link2,
   Maximize2,
+  ZoomIn,
+  ZoomOut,
   Plus,
   Printer,
   Redo2,
@@ -483,6 +486,19 @@ export function Schedule({
   const [anchor, setAnchor] = useState<number | null>(null);
   const [active, setActive] = useState<Active | null>(null);
   const [scale, setScale] = useState<Scale>("week");
+  // Free zoom of the Gantt (pixels per day); null = the chosen scale.
+  const [zoom, setZoom] = useState<number | null>(null);
+  // The day to keep under the same screen point after a zoom.
+  const zoomAnchor = useRef<{ day: number; at: number } | null>(null);
+  // Dragging the empty chart to move around it.
+  const pan = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
+  const [panning, setPanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   // The last start typed in the table. If the recalculated schedule cannot
@@ -1329,10 +1345,8 @@ export function Schedule({
   const tableWidth = narrow
     ? Math.max(320, width - 40)
     : FIXED_COLS + shown.name + shown.preds;
-  const px =
-    scale === "fit"
-      ? Math.max(0.05, (width - tableWidth - 4) / span)
-      : SCALES[scale];
+  const fitPx = Math.max(0.05, (width - tableWidth - 4) / span);
+  const px = zoom ?? (scale === "fit" ? fitPx : SCALES[scale]);
   const timelineWidth = Math.ceil(span * px);
   const x = (date: string, end = false) =>
     (toDay(date) - origin + (end ? 1 : 0)) * px;
@@ -1347,7 +1361,7 @@ export function Schedule({
       const dt = new Date(d * DAY);
       const left = (d - origin) * px;
       const first = dt.getUTCDate() === 1 || d === origin;
-      if (scale === "month" || px < 4) {
+      if (px < 4) {
         if ((dt.getUTCMonth() === 0 && dt.getUTCDate() === 1) || d === origin)
           top.push({ left, text: String(dt.getUTCFullYear()) });
         // Fewer month labels when months are narrow.
@@ -1366,7 +1380,7 @@ export function Schedule({
             }),
           });
         const weekday = (dt.getUTCDay() + 6) % 7;
-        if (scale === "day")
+        if (px >= 22)
           bottom.push({
             left,
             text: `${WEEKDAYS[weekday][0]} ${dt.getUTCDate()}`,
@@ -1432,9 +1446,65 @@ export function Schedule({
   }
 
   const fitScroll = () => {
+    setZoom(null);
     setScale("fit");
     scroller.current?.scrollTo({ left: 0 });
   };
+  // Zoom in or out keeping a point of the chart (the middle, or the mouse)
+  // where it is on screen.
+  const MIN_ZOOM = Math.min(fitPx, 0.5);
+  const MAX_ZOOM = 80;
+  // Where the chart begins on screen, from the pane's left edge: the table
+  // stays pinned except in very narrow planners, where it scrolls away.
+  const chartEdge = (pane: HTMLElement) =>
+    width < 560 ? Math.max(0, tableWidth - pane.scrollLeft) : tableWidth;
+  function zoomBy(factor: number, screenX?: number) {
+    const pane = scroller.current;
+    if (!pane) return;
+    const box = pane.getBoundingClientRect();
+    const edge = chartEdge(pane);
+    // Chart position under a screen point: content x minus the table.
+    const at =
+      (screenX !== undefined
+        ? screenX - box.left
+        : edge + (pane.clientWidth - edge) / 2) - tableWidth;
+    const day = (pane.scrollLeft + at) / px;
+    // The limits stop a zoom; they never turn it the other way.
+    const next =
+      factor > 1
+        ? Math.min(Math.max(MAX_ZOOM, px), px * factor)
+        : Math.max(Math.min(MIN_ZOOM, px), px * factor);
+    if (next === px) return;
+    zoomAnchor.current = { day, at };
+    setZoom(next);
+  }
+  useLayoutEffect(() => {
+    const a = zoomAnchor.current;
+    if (!a || !scroller.current) return;
+    zoomAnchor.current = null;
+    scroller.current.scrollLeft = Math.max(0, a.day * px - a.at);
+  }, [px]);
+  // Ctrl + wheel (or a trackpad pinch) over the chart zooms it.
+  useEffect(() => {
+    const pane = scroller.current;
+    if (!pane) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      const box = pane.getBoundingClientRect();
+      if (e.clientX < box.left + chartEdge(pane)) return;
+      if (!e.deltaY) return; // sideways gestures keep scrolling
+      e.preventDefault();
+      // Proportional to the gesture: a trackpad pinch sends many small
+      // steps, a mouse wheel a few big ones (about ±100 each).
+      const lines = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      zoomBy(
+        Math.exp(-Math.max(-300, Math.min(300, lines)) * 0.002),
+        e.clientX,
+      );
+    };
+    pane.addEventListener("wheel", wheel, { passive: false });
+    return () => pane.removeEventListener("wheel", wheel);
+  });
   const activeTask = active?.kind === "task" ? tasks.get(active.id) : undefined;
   const activePhase =
     active?.kind === "phase" ? phaseRows.get(active.code) : undefined;
@@ -1628,15 +1698,41 @@ export function Schedule({
         <label className="planner-scale">
           Escala
           <select
-            value={scale}
-            onChange={(e) => setScale(e.target.value as Scale)}
+            value={zoom === null ? scale : "custom"}
+            onChange={(e) => {
+              setZoom(null);
+              setScale(e.target.value as Scale);
+            }}
           >
             <option value="day">Días</option>
             <option value="week">Semanas</option>
             <option value="month">Meses</option>
             <option value="fit">Todo el cronograma</option>
+            {zoom !== null && (
+              <option value="custom" disabled>
+                Zoom personalizado
+              </option>
+            )}
           </select>
         </label>
+        <span className="zoom-buttons" role="group" aria-label="Zoom del Gantt">
+          <button
+            onClick={() => zoomBy(0.8)}
+            disabled={px <= MIN_ZOOM}
+            title="Alejar: ver más tiempo (Ctrl + rueda del mouse)"
+            aria-label="Alejar"
+          >
+            <ZoomOut size={15} />
+          </button>
+          <button
+            onClick={() => zoomBy(1.25)}
+            disabled={px >= MAX_ZOOM}
+            title="Acercar: ver más detalle (Ctrl + rueda del mouse)"
+            aria-label="Acercar"
+          >
+            <ZoomIn size={15} />
+          </button>
+        </span>
         <button onClick={fitScroll} title="Ajustar al cronograma completo">
           <Maximize2 size={15} /> Ajustar
         </button>
@@ -1932,7 +2028,7 @@ export function Schedule({
                     className={"axis-bottom" + (t.off ? " off" : "")}
                     style={{
                       left: t.left,
-                      width: scale === "day" ? px : undefined,
+                      width: px >= 22 ? px : undefined,
                     }}
                   >
                     {t.text}
@@ -1942,14 +2038,67 @@ export function Schedule({
             </div>
 
             <div
-              className={"planner-rows" + (drag ? " linking" : "")}
+              className={
+                "planner-rows" +
+                (drag ? " linking" : "") +
+                (panning ? " panning" : "")
+              }
               ref={rowsRef}
               style={{ height: Math.max(1, visible.length) * ROW }}
-              onPointerMove={(e) =>
-                drag && setDrag({ ...drag, x: e.clientX, y: e.clientY })
-              }
-              onPointerUp={finishDrag}
-              onPointerCancel={() => setDrag(null)}
+              onPointerDown={(e) => {
+                // Dragging an empty part of the chart moves the view.
+                const target = e.target as HTMLElement;
+                const pane = scroller.current;
+                if (
+                  e.button !== 0 ||
+                  !pane ||
+                  target.closest("button, input, a, .planner-cells")
+                )
+                  return;
+                const box = pane.getBoundingClientRect();
+                if (e.clientX < box.left + chartEdge(pane)) return;
+                if (pan.current) return; // already moving with another finger
+                pan.current = {
+                  id: e.pointerId,
+                  x: e.clientX,
+                  y: e.clientY,
+                  left: pane.scrollLeft,
+                  top: pane.scrollTop,
+                };
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setPanning(true);
+              }}
+              onPointerMove={(e) => {
+                if (pan.current && pan.current.id !== e.pointerId) return;
+                if (pan.current && scroller.current) {
+                  scroller.current.scrollLeft =
+                    pan.current.left - (e.clientX - pan.current.x);
+                  scroller.current.scrollTop =
+                    pan.current.top - (e.clientY - pan.current.y);
+                  return;
+                }
+                if (drag) setDrag({ ...drag, x: e.clientX, y: e.clientY });
+              }}
+              onPointerUp={(e) => {
+                if (pan.current) {
+                  if (pan.current.id !== e.pointerId) return;
+                  pan.current = null;
+                  setPanning(false);
+                  return;
+                }
+                finishDrag(e);
+              }}
+              onLostPointerCapture={(e) => {
+                if (pan.current?.id === e.pointerId) {
+                  pan.current = null;
+                  setPanning(false);
+                }
+              }}
+              onPointerCancel={() => {
+                pan.current = null;
+                setPanning(false);
+                setDrag(null);
+              }}
             >
               <div
                 className="planner-shade"
