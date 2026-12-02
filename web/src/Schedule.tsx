@@ -3521,8 +3521,16 @@ function PrintSchedule({
               ),
       });
   }
-  const first = fromDay(origin + 1);
-  const last = fromDay(end - 2);
+  // The schedule's own dates (deadlines only widen the chart).
+  const work = [
+    ...[...schedule.values()].map((r) => [r.start, r.finish]),
+    ...[...phases.values()].map((p) => [p.start, p.finish]),
+  ];
+  const first = work.map(([s]) => s).sort()[0];
+  const last = work
+    .map(([, f]) => f)
+    .sort()
+    .at(-1)!;
   // Short dates with the year when the schedule crosses one.
   const crosses = first.slice(0, 4) !== last.slice(0, 4);
   const day = (s: string) => cellDate(s) + (crosses ? ` ${s.slice(2, 4)}` : "");
@@ -3646,7 +3654,8 @@ function PrintSchedule({
                                   at < 0 ? { left: "6px" } : { right: "6px" }
                                 }
                               >
-                                Límite {day(c.deadline)}
+                                Límite {cellDate(c.deadline)}{" "}
+                                {c.deadline.slice(0, 4)}
                               </span>
                             )}
                           </>
