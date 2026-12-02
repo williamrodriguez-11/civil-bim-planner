@@ -2400,7 +2400,8 @@ button.danger:hover {
 .planner-track .bar.critical i {
   background: #7c2d12;
 }
-.planner-track .phase-bar {
+/* Phases keep their own color even when critical, as in Project. */
+.planner-track .bar.phase-bar {
   top: 12px;
   height: 10px;
   border-radius: 2px;
@@ -3594,4 +3595,64 @@ label.btn:has(input:focus-visible) {
 }
 .planner-row.phase .name-field .name-wrap {
   font-weight: 650;
+}
+
+/* «Colores» menu in the schedule toolbar. */
+.color-menu {
+  position: relative;
+}
+.color-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: min(250px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.14);
+}
+.color-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.color-panel input[type="color"] {
+  width: 36px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.color-panel .color-reset {
+  margin-left: auto;
+  padding: 3px;
+}
+.color-panel small {
+  color: var(--muted);
+}
+
+/* A critical phase keeps its color and gets an outline of the critical
+   color, so the path stays visible on folded phases. */
+.planner-track .bar.phase-bar.critical {
+  box-shadow: 0 0 0 2px var(--g-critical, var(--critical));
+}
+/* Near the right edge (or on a phone) the panel opens toward the left. */
+@media (max-width: 760px) {
+  .color-panel {
+    position: fixed;
+    top: auto;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+  }
 }
