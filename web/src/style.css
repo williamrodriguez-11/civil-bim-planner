@@ -2372,7 +2372,7 @@ button.danger:hover {
   stroke-width: 1.4;
 }
 .planner-links path.critical {
-  stroke: var(--critical);
+  stroke: var(--g-critical, var(--critical));
 }
 .planner-track .bar,
 .planner-track .milestone,
@@ -2387,7 +2387,7 @@ button.danger:hover {
   height: 18px;
   z-index: 2;
   overflow: hidden;
-  background: var(--bar);
+  background: var(--g-bar, var(--bar));
 }
 .planner-track .bar i {
   display: block;
@@ -2395,7 +2395,7 @@ button.danger:hover {
   background: var(--bar-progress);
 }
 .planner-track .bar.critical {
-  background: var(--critical);
+  background: var(--g-critical, var(--critical));
 }
 .planner-track .bar.critical i {
   background: #7c2d12;
@@ -2404,7 +2404,7 @@ button.danger:hover {
   top: 12px;
   height: 10px;
   border-radius: 2px;
-  background: var(--phase);
+  background: var(--g-phase, var(--phase));
 }
 .planner-track .phase-bar i {
   background: #6b8f7c;
@@ -2415,16 +2415,18 @@ button.danger:hover {
   height: 16px;
   z-index: 2;
   border-radius: 2px;
-  background: var(--phase);
+  background: var(--g-milestone, var(--phase));
   transform: rotate(45deg);
 }
 .planner-track .milestone.critical {
-  background: var(--critical);
+  background: var(--g-milestone, var(--g-critical, var(--critical)));
+  /* Still marked as critical when milestones have their own color. */
+  box-shadow: 0 0 0 2px var(--g-critical, var(--critical));
 }
 .baseline-bar {
   top: 29px;
   height: 5px;
-  background: #a5b1aa;
+  background: var(--g-baseline, #a5b1aa);
 }
 .planner-track button:focus-visible {
   outline: 3px solid var(--focus);
@@ -2522,21 +2524,21 @@ button.danger:hover {
   margin-top: 6px;
 }
 .planner-legend .key-bar {
-  background: #2f7a5d;
+  background: var(--g-bar, var(--bar));
 }
 .planner-legend .key-phase {
-  background: #26372f;
+  background: var(--g-phase, var(--phase));
   height: 6px;
 }
 .planner-legend .key-milestone {
   width: 10px;
   height: 10px;
-  background: #26372f;
+  background: var(--g-milestone, var(--phase));
   transform: rotate(45deg);
 }
 .planner-legend .key-baseline {
   height: 5px;
-  background: #a5b1aa;
+  background: var(--g-baseline, #a5b1aa);
 }
 .calendar-extra {
   display: grid;
@@ -2578,7 +2580,7 @@ button.danger:hover {
   }
 }
 .planner-legend .key-critical {
-  background: #b5532a;
+  background: var(--g-critical, var(--critical));
 }
 .planner-legend .key-progress {
   background: #164c38;
@@ -3034,25 +3036,26 @@ details.details-card:not([open]) {
 .print-bar {
   height: 9px;
   border-radius: 2px;
-  background: #24664f;
+  background: var(--p-task, #24664f);
 }
 .print-bar.critical {
-  background: #b5532a;
+  background: var(--p-critical, #b5532a);
 }
 .print-phase {
   height: 5px;
   margin-top: 2px;
-  background: #1b2a25;
+  background: var(--p-phase, #1b2a25);
 }
 .print-milestone {
   width: 9px;
   height: 9px;
   margin-left: -4.5px;
-  background: #1b2a25;
+  background: var(--p-milestone, #1b2a25);
   transform: rotate(45deg);
 }
 .print-milestone.critical {
-  background: #b5532a;
+  background: var(--p-milestone, var(--p-critical, #b5532a));
+  box-shadow: 0 0 0 1.5px var(--p-critical, #b5532a);
 }
 .print-legend {
   display: flex;
@@ -3484,7 +3487,7 @@ label.btn:has(input:focus-visible) {
 }
 .print-link-v.critical,
 .print-link-h.critical {
-  border-color: #b5532a;
+  border-color: var(--p-critical, #b5532a);
 }
 /* Arrowheads: tip on the bar's edge, drawn just outside it. */
 .print-arrow {
@@ -3510,11 +3513,47 @@ label.btn:has(input:focus-visible) {
   margin-left: 4.5px;
 }
 .print-arrow.right.critical {
-  border-left-color: #b5532a;
+  border-left-color: var(--p-critical, #b5532a);
 }
 .print-arrow.left.critical {
-  border-right-color: #b5532a;
+  border-right-color: var(--p-critical, #b5532a);
 }
 .print-track {
   z-index: 2;
+}
+/* Color of a legend item, chosen next to its explanation. */
+.legend-color {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.legend-color label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.legend-color input[type="color"] {
+  width: 38px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.legend-color button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Baseline under each bar in the PDF. */
+.print-track b.print-baseline {
+  top: 13px;
+  height: 2.5px;
+  border-radius: 1px;
+  background: var(--p-baseline, #a5b1aa);
 }

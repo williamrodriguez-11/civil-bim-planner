@@ -128,6 +128,11 @@ class BaselineTask(Input):
 class Plan(Input):
     start: date = Field(default_factory=date.today)
     status_date: date | None = None
+    # Colors chosen for the Gantt (and its PDF), as #rrggbb.
+    colors: dict[
+        Literal["task", "critical", "phase", "milestone", "baseline"],
+        Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")],
+    ] = {}
     weekdays: set[int] = Field(default_factory=lambda: set(range(5)), min_length=1)
     holidays: set[date] = set()
     tasks: list[Task] = Field(default_factory=list, max_length=2000)

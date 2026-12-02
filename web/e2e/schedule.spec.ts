@@ -635,3 +635,37 @@ test("La leyenda del Gantt explica cada color", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator("#legend-explanation")).toBeEmpty();
 });
+
+test("Elegir el color de las barras desde la leyenda", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "colores", password: "prueba de calendario" },
+  });
+  const project = await (
+    await page.request.post("/api/projects", { data: { name: "Obra" } })
+  ).json();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Inicio del proyecto").fill("2026-11-02");
+  await page.getByLabel("Primera actividad").fill("Excavación");
+  const bar = page.locator(".planner-track .bar").first();
+  await expect(bar).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Ruta crítica: ¿qué significa?" })
+    .click();
+  await page.getByLabel("Color", { exact: true }).fill("#1d4ed8");
+  await expect(bar).toHaveCSS("background-color", "rgb(29, 78, 216)");
+  await page.getByRole("button", { name: "Guardar cronograma" }).click();
+  await expect(page.getByText("Cronograma guardado.")).toBeVisible();
+  const saved = await (
+    await page.request.get(`/api/projects/${project.id}`)
+  ).json();
+  expect(saved.plan.colors).toEqual({ critical: "#1d4ed8" });
+
+  // Back to the original color.
+  await page
+    .getByRole("button", { name: "Ruta crítica: ¿qué significa?" })
+    .click();
+  await page.getByRole("button", { name: "Color original" }).click();
+  await expect(bar).toHaveCSS("background-color", "rgb(181, 83, 42)");
+});
