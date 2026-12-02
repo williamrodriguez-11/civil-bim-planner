@@ -3715,9 +3715,13 @@ function PrintSchedule({
     ...[...phases.values()].map((p) => [p.start, p.finish]),
   ];
   if (!spans.length) return null;
-  // A day of margin on each side, so nothing touches the edges.
-  const origin = Math.min(...spans.map(([s]) => toDay(s))) - 1;
-  const end = Math.max(...spans.map(([, f]) => toDay(f))) + 2;
+  // Margin on each side (at least a day, and about 2 % of the range) so
+  // bars, arrowheads and their bends never touch the edges.
+  const first0 = Math.min(...spans.map(([s]) => toDay(s)));
+  const last0 = Math.max(...spans.map(([, f]) => toDay(f)));
+  const pad = Math.max(1, Math.ceil((last0 - first0 + 1) * 0.02));
+  const origin = first0 - pad;
+  const end = last0 + 1 + pad;
   const span = Math.max(1, end - origin);
   const pos = (date: string, after = false) =>
     ((toDay(date) + (after ? 1 : 0) - origin) / span) * 100;
@@ -3747,6 +3751,233 @@ function PrintSchedule({
               ),
       });
   }
+  // Dependency arrows, drawn as pieces inside each row's chart cell: a
+  // vertical line from the predecessor's row to the successor's and a short
+  // horizontal one into the successor, ending in an arrowhead. Pieces in
+  // every cell keep them right however tall a row grows or where a page
+  // breaks.
+  // Each piece is a line positioned in the row's chart cell: x in % of the
+  // chart plus a shift in px; y either the bar's middle (7.5 px) or the
+  // row's top or bottom edge.
+  type Y = "top" | "mid" | "bottom";
+  type Piece =
+    | { kind: "v"; x: number; dx: number; from: Y; to: Y; critical: boolean }
+    | {
+        kind: "h";
+        y: Y;
+        x1: number;
+        dx1: number;
+        x2: number;
+        dx2: number;
+        critical: boolean;
+      }
+    | {
+        kind: "arrow";
+        x: number;
+        side: "start" | "finish";
+        milestone: boolean;
+        critical: boolean;
+      };
+  const shownRows = rows.filter(
+    (r) => r.kind === "phase" || schedule.has(r.id),
+  );
+  const rowOf = new Map<number, number>();
+  shownRows.forEach((r, k) => r.kind === "task" && rowOf.set(r.id, k));
+  const pieces = new Map<number, Piece[]>();
+  const add = (k: number, piece: Piece) => {
+    const list = pieces.get(k);
+    if (list) list.push(piece);
+    else pieces.set(k, [piece]);
+  };
+  const edge = (r: Scheduled, finish: boolean) =>
+    r.milestone
+      ? pos(r.start, !!r.at_day_end)
+      : finish
+        ? pos(r.finish, true)
+        : pos(r.start);
+  // Vertical runs at the same x from different predecessors get their own
+  // lane (2 px apart), so two links never look like one.
+  const lanes = new Map<string, { pred: number; lo: number; hi: number }[][]>();
+  const laneFor = (x: number, pred: number, lo: number, hi: number) => {
+    const key = x.toFixed(2);
+    const runs = lanes.get(key) ?? [];
+    lanes.set(key, runs);
+    const overlaps = (r: { lo: number; hi: number }) =>
+      r.lo <= hi && lo <= r.hi;
+    // A lane is free if no run there from another predecessor overlaps.
+    let lane = runs.findIndex((list) =>
+      list.every((r) => r.pred === pred || !overlaps(r)),
+    );
+    if (lane < 0) lane = runs.push([]) - 1;
+    runs[lane].push({ pred, lo, hi });
+    return lane;
+  };
+  const GAP = 7; // px of approach before the arrowhead
+  for (const b of schedule.values()) {
+    const ib = rowOf.get(b.id);
+    if (ib === undefined) continue;
+    for (const link of b.links) {
+      const a = schedule.get(link.predecessor);
+      const ia = a && rowOf.get(a.id);
+      if (!a || ia === undefined || ia === ib) continue;
+      const from = edge(a, link.relation[0] === "F");
+      const to = edge(b, link.relation[1] === "F");
+      const side = link.relation[1] === "F" ? "finish" : "start";
+      // As on screen: only the link that sets the successor's dates.
+      const critical =
+        a.critical &&
+        b.critical &&
+        b.driver?.type === "link" &&
+        b.driver.predecessor === a.id;
+      const down = ia < ib;
+      const lo = Math.min(ia, ib);
+      const hi = Math.max(ia, ib);
+      // At most three extra lanes, turned inward near the right edge so they
+      // stay on the sheet.
+      const dx =
+        Math.min(3, laneFor(from, a.id, lo, hi)) * 2 * (from > 90 ? -1 : 1);
+      // An offset lane is joined to the bar's edge in the predecessor's row.
+      if (dx)
+        add(ia, {
+          kind: "h",
+          y: "mid",
+          x1: from,
+          dx1: 0,
+          x2: from,
+          dx2: dx,
+          critical,
+        });
+      // Room to come straight in from the arrowhead's side? Otherwise the
+      // line goes along the row's edge to a point beside the bar first.
+      // The chart is about 640 px wide on A4, so 1 % is about 6 px; the
+      // lane offset counts too.
+      const lead = (dx + (side === "start" ? GAP : -GAP)) / 6.4;
+      const straight = side === "start" ? from + lead < to : from + lead > to;
+      const near: Y = down ? "top" : "bottom";
+      for (let k = lo; k <= hi; k++) {
+        const atA = k === ia;
+        const atB = k === ib;
+        const ends: [Y, Y] = atA
+          ? down
+            ? ["mid", "bottom"]
+            : ["top", "mid"]
+          : atB
+            ? straight
+              ? down
+                ? ["top", "mid"]
+                : ["mid", "bottom"]
+              : [near, near]
+            : ["top", "bottom"];
+        if (ends[0] !== ends[1])
+          add(k, {
+            kind: "v",
+            x: from,
+            dx,
+            from: ends[0],
+            to: ends[1],
+            critical,
+          });
+      }
+      const approach = side === "start" ? -GAP : GAP;
+      if (straight)
+        add(ib, {
+          kind: "h",
+          y: "mid",
+          x1: from,
+          dx1: dx,
+          x2: to,
+          dx2: 0,
+          critical,
+        });
+      else {
+        add(ib, {
+          kind: "h",
+          y: near,
+          x1: from,
+          dx1: dx,
+          x2: to,
+          dx2: approach,
+          critical,
+        });
+        add(ib, {
+          kind: "v",
+          x: to,
+          dx: approach,
+          from: down ? "top" : "mid",
+          to: down ? "mid" : "bottom",
+          critical,
+        });
+        add(ib, {
+          kind: "h",
+          y: "mid",
+          x1: to,
+          dx1: approach,
+          x2: to,
+          dx2: 0,
+          critical,
+        });
+      }
+      add(ib, {
+        kind: "arrow",
+        x: to,
+        side,
+        milestone: !!b.milestone,
+        critical,
+      });
+    }
+  }
+  const MID = 7.5;
+  const yOf = (y: Y) =>
+    y === "top" ? "0px" : y === "mid" ? `${MID}px` : "100%";
+  const at = (x: number, dx: number) => `calc(${x}% + ${dx}px)`;
+  const drawPieces = (k: number) =>
+    (pieces.get(k) ?? []).map((piece, n) => {
+      const tone = piece.critical ? " critical" : "";
+      if (piece.kind === "v")
+        return (
+          <i
+            key={n}
+            className={"print-link-v" + tone}
+            style={{
+              left: at(piece.x, piece.dx),
+              top: yOf(piece.from),
+              // Through the cell's bottom border into the next row.
+              bottom:
+                piece.to === "bottom"
+                  ? "-1px"
+                  : `calc(100% - ${yOf(piece.to)})`,
+            }}
+          />
+        );
+      if (piece.kind === "h") {
+        const left = `min(${at(piece.x1, piece.dx1)}, ${at(piece.x2, piece.dx2)})`;
+        const right = `max(${at(piece.x1, piece.dx1)}, ${at(piece.x2, piece.dx2)})`;
+        return (
+          <i
+            key={n}
+            className={"print-link-h" + tone}
+            style={{
+              left,
+              width: `calc(${right} - ${left})`,
+              top: piece.y === "bottom" ? "calc(100% - 1px)" : yOf(piece.y),
+            }}
+          />
+        );
+      }
+      return (
+        <i
+          key={n}
+          className={
+            "print-arrow " +
+            (piece.side === "start" ? "right" : "left") +
+            (piece.milestone ? " milestone" : "") +
+            tone
+          }
+          style={{ left: `${piece.x}%` }}
+        />
+      );
+    });
+
   // The schedule's own dates (deadlines only widen the chart).
   const work = [
     ...[...schedule.values()].map((r) => [r.start, r.finish]),
@@ -3796,7 +4027,7 @@ function PrintSchedule({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {shownRows.map((r, k) => {
             if (r.kind === "phase") {
               const p = phases.get(r.code);
               return (
@@ -3812,6 +4043,7 @@ function PrintSchedule({
                   <td className="p-date">{p ? day(p.start) : ""}</td>
                   <td className="p-date">{p ? day(p.finish) : ""}</td>
                   <td className="p-gantt">
+                    {drawPieces(k)}
                     <div className="print-track">
                       {ticks.map((t) => (
                         <i
@@ -3849,6 +4081,7 @@ function PrintSchedule({
                 <td className="p-date">{day(c.start)}</td>
                 <td className="p-date">{day(c.finish)}</td>
                 <td className="p-gantt">
+                  {drawPieces(k)}
                   <div className="print-track">
                     {ticks.map((t) => (
                       <i
