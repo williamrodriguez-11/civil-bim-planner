@@ -22,6 +22,7 @@ import {
   ZoomIn,
   ZoomOut,
   Plus,
+  Palette,
   Printer,
   Redo2,
   Save,
@@ -1783,6 +1784,11 @@ export function Schedule({
         {baselineSet && (
           <button onClick={() => setBaseline(true)}>Quitar línea base</button>
         )}
+        <ColorMenu
+          colors={draft.colors ?? {}}
+          baseline={baselineSet}
+          setColors={(colors) => setDraft({ ...draft, colors })}
+        />
         <button
           onClick={() => setPrinting(true)}
           disabled={!timeline.schedule.length || !fresh || printing}
@@ -3717,6 +3723,105 @@ function themeColor(color: GanttColor) {
         .trim()
     : "";
   return /^#[0-9a-f]{6}$/i.test(value) ? value : DEFAULT_COLORS[color];
+}
+
+/** «Colores» in the toolbar: every Gantt color in one place. */
+function ColorMenu({
+  colors,
+  baseline,
+  setColors,
+}: {
+  colors: Partial<Record<GanttColor, string>>;
+  baseline: boolean;
+  setColors: (colors: Partial<Record<GanttColor, string>>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as globalThis.Node)) setOpen(false);
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      // Back to «Colores», not lost with the panel.
+      box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const parts: { color: GanttColor; name: string }[] = [
+    { color: "task", name: "Actividades" },
+    { color: "critical", name: "Ruta crítica" },
+    { color: "phase", name: "Fases" },
+    { color: "milestone", name: "Hitos" },
+    ...(baseline
+      ? [{ color: "baseline" as GanttColor, name: "Línea base" }]
+      : []),
+  ];
+  return (
+    <div className="color-menu" ref={box}>
+      <button
+        aria-expanded={open}
+        aria-controls="color-panel"
+        onClick={() => setOpen(!open)}
+        title="Elegir los colores del Gantt"
+      >
+        <Palette size={15} /> Colores
+      </button>
+      {open && (
+        <div
+          id="color-panel"
+          className="color-panel"
+          role="group"
+          aria-label="Colores del Gantt"
+        >
+          {parts.map((part) => (
+            <label key={part.color}>
+              <input
+                id={`colors-${part.color}`}
+                data-plan=""
+                type="color"
+                value={colors[part.color] ?? themeColor(part.color)}
+                onChange={(e) =>
+                  setColors({ ...colors, [part.color]: e.target.value })
+                }
+              />
+              {part.name}
+              {colors[part.color] && (
+                <button
+                  type="button"
+                  className="color-reset"
+                  aria-label={`Color original de ${part.name}`}
+                  title="Color original"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const { [part.color]: _, ...rest } = colors;
+                    setColors(rest);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </label>
+          ))}
+          <button
+            type="button"
+            disabled={!Object.keys(colors).length}
+            onClick={() => setColors({})}
+          >
+            Volver a los colores originales
+          </button>
+          <small>Se guardan con el cronograma y salen en el PDF.</small>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** The chart's legend: each item opens a short explanation. */
