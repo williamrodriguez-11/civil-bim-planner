@@ -3557,3 +3557,41 @@ label.btn:has(input:focus-visible) {
   border-radius: 1px;
   background: var(--p-baseline, #a5b1aa);
 }
+
+/* Activity names: up to two lines in the row while not being edited. The
+   input stays underneath (and takes the clicks); its own text is hidden
+   until it gets the focus. */
+.planner-cells .name-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.planner-cells .name-field .name-wrap {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-wrap;
+  text-overflow: clip;
+  font-size: 12.5px;
+  line-height: 1.2;
+  max-height: calc(2 * 1.2em);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.planner-cells .name-field input:not(:focus) {
+  color: transparent;
+}
+.planner-cells .name-field input:focus + .name-wrap {
+  display: none;
+}
+.planner-row.phase .name-field .name-wrap {
+  font-weight: 650;
+}

@@ -2268,26 +2268,33 @@ export function Schedule({
                               <ChevronDown size={14} />
                             )}
                           </button>
-                          <input
-                            className="cell"
-                            id={`phase-${r.code}-name`}
-                            data-plan=""
-                            aria-label={`Nombre de la fase ${r.code}`}
-                            value={r.name}
-                            maxLength={160}
-                            onFocus={() =>
-                              setActive({ kind: "phase", code: r.code })
-                            }
-                            onChange={(e) =>
-                              restructure(
-                                renamePhase(
-                                  tree,
-                                  r.code,
-                                  e.target.value || " ",
-                                ),
-                              )
-                            }
-                          />
+                          <span className="name-field">
+                            <input
+                              className="cell"
+                              id={`phase-${r.code}-name`}
+                              data-plan=""
+                              aria-label={`Nombre de la fase ${r.code}`}
+                              value={r.name}
+                              maxLength={160}
+                              onFocus={() =>
+                                setActive({ kind: "phase", code: r.code })
+                              }
+                              onChange={(e) =>
+                                restructure(
+                                  renamePhase(
+                                    tree,
+                                    r.code,
+                                    e.target.value || " ",
+                                  ),
+                                )
+                              }
+                            />
+                            {r.name.trim() && (
+                              <span className="name-wrap" aria-hidden="true">
+                                {r.name}
+                              </span>
+                            )}
+                          </span>
                         </span>
                         <span
                           className="num"
@@ -2409,22 +2416,35 @@ export function Schedule({
                             aria-label="Hito"
                           />
                         )}
-                        <input
-                          id={`cell-${r.id}-name`}
-                          className="cell"
-                          data-task={r.id}
-                          data-field="name"
-                          aria-label={`Nombre de la actividad ${t.wbs}`}
-                          aria-invalid={!!cellError(r.id, "name") || undefined}
-                          title={cellError(r.id, "name") || undefined}
-                          placeholder="Nombre de la actividad"
-                          value={t.name}
-                          maxLength={160}
-                          onChange={(e) =>
-                            patchTask(r.id, { name: e.target.value })
-                          }
-                          onKeyDown={(e) => onCellKey(e, r.id)}
-                        />
+                        {/* Long names wrap onto two lines while not being
+                            edited, so the column can stay narrow. */}
+                        <span className="name-field">
+                          <input
+                            id={`cell-${r.id}-name`}
+                            className="cell"
+                            data-task={r.id}
+                            data-field="name"
+                            aria-label={`Nombre de la actividad ${t.wbs}`}
+                            aria-invalid={
+                              !!cellError(r.id, "name") || undefined
+                            }
+                            title={
+                              cellError(r.id, "name") || t.name || undefined
+                            }
+                            placeholder="Nombre de la actividad"
+                            value={t.name}
+                            maxLength={160}
+                            onChange={(e) =>
+                              patchTask(r.id, { name: e.target.value })
+                            }
+                            onKeyDown={(e) => onCellKey(e, r.id)}
+                          />
+                          {t.name && (
+                            <span className="name-wrap" aria-hidden="true">
+                              {t.name}
+                            </span>
+                          )}
+                        </span>
                       </span>
                       <span className="num">
                         <input

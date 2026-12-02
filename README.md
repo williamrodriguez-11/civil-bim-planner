@@ -112,6 +112,7 @@ La tabla editable y el diagrama de Gantt comparten filas: desplazarse, seleccion
 - **Ayuda:** «¿Cómo se usa esta tabla?», al pie, resume los pasos básicos.
 - **Fases y orden:** selecciona actividades (Mayús+clic selecciona un rango) y pulsa *Agrupar en fase* (por ejemplo «Cimentación», «Estructura», «Instalaciones») o *Encadenar* para vincularlas en orden con fin a comienzo. Los códigos EDT se renumeran solos.
 - **Deshacer y rehacer:** botones *Deshacer* y *Rehacer* o Ctrl+Z / Ctrl+Y (también Ctrl+Mayús+Z). Guarda hasta 100 pasos; lo escrito seguido en una misma celda cuenta como un paso. Si deshaces hasta lo guardado, no queda nada por guardar.
+- **Nombres largos:** mientras no se editan, los nombres de actividades y fases ocupan hasta dos líneas dentro de su fila, así la columna *Actividad* puede quedar angosta y el Gantt conserva su espacio. Al hacer clic se editan en una línea.
 - **Ancho de columnas:** arrastra el borde derecho del encabezado *Actividad* o *Predecesoras* (o usa las flechas con el borde enfocado); doble clic vuelve al ancho normal. El ancho se recuerda en el navegador y siempre deja visible parte del Gantt.
 - **Días calculados con cantidades** aparecen en verde. Si escribes otro número, se usa el tuyo, como en Project, y un aviso permite volver a calcularlo.
 - **Inicio y Fin en la tabla:** pulsa la fecha y escribe otra. Cambiar el *Inicio* fija «No empezar antes del» esa fecha (como en Project); cambiar el *Fin* ajusta la duración en días laborables.
