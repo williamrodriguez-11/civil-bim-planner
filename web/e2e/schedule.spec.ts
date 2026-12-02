@@ -609,3 +609,27 @@ test("Acercar, alejar y mover el Gantt", async ({ page }) => {
     .toBeGreaterThan(left0 + 100);
   await expect(page.getByLabel("Escala")).toHaveValue("day");
 });
+
+test("La leyenda del Gantt explica cada color", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "leyenda", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  const critical = page.getByRole("button", {
+    name: "Ruta crítica: ¿qué significa?",
+  });
+  await critical.click();
+  await expect(critical).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#legend-explanation")).toContainText(
+    "se mueve el final de la obra",
+  );
+  // Another item replaces it; the same one or Escape closes it.
+  await page.getByRole("button", { name: "Hito: ¿qué significa?" }).click();
+  await expect(page.locator("#legend-explanation")).toContainText(
+    "sin duración",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#legend-explanation")).toBeEmpty();
+});
