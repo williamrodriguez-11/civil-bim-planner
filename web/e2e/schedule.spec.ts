@@ -555,3 +555,57 @@ test("Fecha límite: avisa sin mover la actividad", async ({ page }) => {
   await expect(page.locator(".deadline-mark:not(.late)")).toHaveCount(1);
   await expect(finish).not.toHaveClass(/late/);
 });
+
+test("Acercar, alejar y mover el Gantt", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "zoom", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Inicio del proyecto").fill("2026-11-02");
+  await page.getByLabel("Primera actividad").fill("Larga");
+  await page.getByLabel("Duración en días laborables de Larga").fill("120");
+  await page
+    .getByLabel("Nombre de la actividad 1", { exact: true })
+    .press("Enter");
+  await page.keyboard.type("Corta");
+  const bar = page.locator(".planner-track .bar").first();
+  const width = async () => (await bar.boundingBox())!.width;
+  // Wait for the 120-day bar (over 1,300 px at the week scale).
+  await expect.poll(width).toBeGreaterThan(1000);
+  const before = await width();
+
+  await page.getByRole("button", { name: "Acercar" }).click();
+  await expect.poll(width).toBeGreaterThan(before * 1.2);
+  await expect(page.getByLabel("Escala")).toHaveValue("custom");
+  await page.getByRole("button", { name: "Alejar" }).click();
+  await page.getByRole("button", { name: "Alejar" }).click();
+  await expect.poll(width).toBeLessThan(before);
+
+  // Ctrl + wheel over the chart zooms in.
+  const now = await width();
+  const track = page.locator(".planner-track").first();
+  const t = (await track.boundingBox())!;
+  await page.mouse.move(t.x + 60, t.y + t.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up("Control");
+  await expect.poll(width).toBeGreaterThan(now);
+
+  // Dragging empty chart space scrolls it.
+  await page.getByLabel("Escala").selectOption("day");
+  const pane = page.locator(".planner-scroll");
+  const left0 = await pane.evaluate((el) => el.scrollLeft);
+  // The «Corta» row is empty past its one-day bar.
+  const row = (await page.locator(".planner-track").nth(1).boundingBox())!;
+  const y = row.y + 6;
+  await page.mouse.move(t.x + 400, y);
+  await page.mouse.down();
+  await page.mouse.move(t.x + 150, y, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(() => pane.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(left0 + 100);
+  await expect(page.getByLabel("Escala")).toHaveValue("day");
+});
