@@ -36,6 +36,7 @@ import {
   fmt,
   type ErrorInfo,
   type Mutation,
+  type GanttColor,
   type Phase,
   type Plan,
   type Scheduled,
@@ -92,6 +93,37 @@ const ROW = 38;
 const HEAD = 46;
 const SCALES = { day: 30, week: 11, month: 3.2 } as const;
 type Scale = keyof typeof SCALES | "fit";
+/** Default Gantt colors (light theme), shown in the color pickers. */
+const DEFAULT_COLORS: Record<GanttColor, string> = {
+  task: "#2f7a5d",
+  critical: "#b5532a",
+  phase: "#26372f",
+  milestone: "#26372f",
+  baseline: "#a5b1aa",
+};
+/** CSS variables for the chosen colors, on screen or on paper. */
+function colorVars(colors: Plan["colors"], print = false) {
+  const names: Record<GanttColor, string> = print
+    ? {
+        task: "--p-task",
+        critical: "--p-critical",
+        phase: "--p-phase",
+        milestone: "--p-milestone",
+        baseline: "--p-baseline",
+      }
+    : {
+        // Own names, so status text that uses the theme colors keeps them.
+        task: "--g-bar",
+        critical: "--g-critical",
+        phase: "--g-phase",
+        milestone: "--g-milestone",
+        baseline: "--g-baseline",
+      };
+  return Object.fromEntries(
+    Object.entries(colors ?? {}).map(([k, v]) => [names[k as GanttColor], v]),
+  ) as React.CSSProperties;
+}
+
 type DropTarget =
   | { task: number; after: boolean; y: number }
   | { phase: string; before: boolean; y: number; height: number }
@@ -1554,7 +1586,11 @@ export function Schedule({
   const baselineSet = Object.keys(draft.baseline ?? {}).length > 0;
 
   return (
-    <section className="panel planner" onKeyDown={onUndoKeys}>
+    <section
+      className="panel planner"
+      onKeyDown={onUndoKeys}
+      style={colorVars(draft.colors)}
+    >
       <div className="planner-top">
         <label className="planner-start">
           Inicio del proyecto
@@ -2144,7 +2180,10 @@ export function Schedule({
                     markerHeight="7"
                     orient="auto"
                   >
-                    <path d="M0 0 L8 4 L0 8 z" fill="var(--critical)" />
+                    <path
+                      d="M0 0 L8 4 L0 8 z"
+                      fill="var(--g-critical, var(--critical))"
+                    />
                   </marker>
                 </defs>
                 {drag &&
@@ -2796,24 +2835,36 @@ export function Schedule({
       </div>
 
       <Legend
+        colors={draft.colors ?? {}}
+        setColor={(color, value) => {
+          const { [color]: _, ...rest } = draft.colors ?? {};
+          setDraft({
+            ...draft,
+            colors: value ? { ...rest, [color]: value } : rest,
+          });
+        }}
         items={[
           {
             key: "key-bar",
+            color: "task" as GanttColor,
             name: "Actividad",
             text: "Tiene margen: puede atrasarse un poco sin cambiar el final de la obra (su fecha límite, si tiene, se revisa aparte).",
           },
           {
             key: "key-critical",
+            color: "critical" as GanttColor,
             name: "Ruta crítica",
             text: "No tiene margen: si se atrasa, se mueve el final de la obra o se incumple una fecha obligatoria.",
           },
           {
             key: "key-phase",
+            color: "phase" as GanttColor,
             name: "Fase",
             text: "Agrupa actividades; su barra va del inicio de la primera al fin de la última.",
           },
           {
             key: "key-milestone",
+            color: "milestone" as GanttColor,
             name: "Hito",
             text: "Una fecha clave sin duración, como el acta de inicio o una entrega.",
           },
@@ -2821,6 +2872,7 @@ export function Schedule({
             ? [
                 {
                   key: "key-baseline",
+                  color: "baseline" as GanttColor,
                   name: "Línea base",
                   text: "Las fechas guardadas con «Fijar línea base», para comparar: si el inicio o el fin de la barra de color quedan a la derecha de los de la gris, va atrasada.",
                 },
@@ -2893,7 +2945,7 @@ export function Schedule({
       )}
       {printing &&
         createPortal(
-          <div className="print-root">
+          <div className="print-root" style={colorVars(draft.colors, true)}>
             <PrintSchedule
               title={state.project.name}
               rows={outlineRows(tree, new Set())}
@@ -3630,14 +3682,32 @@ function CalendarDialog({
   );
 }
 
-/** The whole schedule laid out for paper: every phase unfolded, the table
- * on the left and the Gantt scaled to the page width. The browser's print
- * dialog prints it or saves it as PDF. */
+/** The theme's color for a part of the chart, as #rrggbb (light or dark). */
+function themeColor(color: GanttColor) {
+  const variable = {
+    task: "--bar",
+    critical: "--critical",
+    phase: "--phase",
+    milestone: "--phase",
+    baseline: "",
+  }[color];
+  const value = variable
+    ? getComputedStyle(document.querySelector(".planner") ?? document.body)
+        .getPropertyValue(variable)
+        .trim()
+    : "";
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : DEFAULT_COLORS[color];
+}
+
 /** The chart's legend: each item opens a short explanation. */
 function Legend({
   items,
+  colors,
+  setColor,
 }: {
-  items: { key: string; name: string; text: string }[];
+  items: { key: string; name: string; text: string; color?: GanttColor }[];
+  colors: Partial<Record<GanttColor, string>>;
+  setColor: (color: GanttColor, value: string | null) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -3684,10 +3754,32 @@ function Legend({
           </>
         )}
       </p>
+      {shown?.color && (
+        <span className="legend-color">
+          <label>
+            Color
+            <input
+              id={`color-${shown.color}`}
+              data-plan=""
+              type="color"
+              value={colors[shown.color] ?? themeColor(shown.color)}
+              onChange={(e) => setColor(shown.color!, e.target.value)}
+            />
+          </label>
+          {colors[shown.color] && (
+            <button onClick={() => setColor(shown.color!, null)}>
+              Color original
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }
 
+/** The whole schedule laid out for paper: every phase unfolded, the table
+ * on the left and the Gantt scaled to the page width. The browser's print
+ * dialog prints it or saves it as PDF. */
 function PrintSchedule({
   title,
   rows,
@@ -3713,6 +3805,10 @@ function PrintSchedule({
     ),
 
     ...[...phases.values()].map((p) => [p.start, p.finish]),
+    // Saved baselines are drawn too, so they are in the range.
+    ...[...schedule.values()].flatMap((r) =>
+      r.baseline ? [[r.baseline.start, r.baseline.finish]] : [],
+    ),
   ];
   if (!spans.length) return null;
   // Margin on each side (at least a day, and about 2 % of the range) so
@@ -4090,6 +4186,15 @@ function PrintSchedule({
                         style={{ left: `${t.left}%` }}
                       />
                     ))}
+                    {c.baseline && (
+                      <b
+                        className="print-baseline"
+                        style={{
+                          left: `${pos(c.baseline.start)}%`,
+                          width: `${Math.max(0.3, pos(c.baseline.finish, true) - pos(c.baseline.start))}%`,
+                        }}
+                      />
+                    )}
                     {c.deadline &&
                       (() => {
                         const at = pos(c.deadline, true);

@@ -436,5 +436,16 @@ class Deadlines(unittest.TestCase):
             run(plan(task(1, "1", 5, deadline="2400-01-01")))
 
 
+
+class Colors(unittest.TestCase):
+    def test_only_known_parts_and_hex_colors(self):
+        self.assertEqual(
+            plan(colors={"task": "#1D4ED8"}).colors, {"task": "#1D4ED8"}
+        )
+        for bad in ({"task": "blue"}, {"task": "#12345"}, {"text": "#123456"}):
+            with self.assertRaises(ValueError):
+                plan(colors=bad)
+
+
 if __name__ == "__main__":
     unittest.main()

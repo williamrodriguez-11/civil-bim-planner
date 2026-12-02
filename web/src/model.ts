@@ -101,7 +101,11 @@ export interface Plan {
     { start: string; finish: string; duration: number; at_day_end?: boolean }
   >;
   baseline_saved?: string | null;
+  /** Colors chosen for the Gantt and its PDF (#rrggbb). */
+  colors?: Partial<Record<GanttColor, string>>;
 }
+export type GanttColor =
+  "task" | "critical" | "phase" | "milestone" | "baseline";
 export interface WorkCalendar {
   weekdays: number[];
   holidays: string[];
