@@ -2795,35 +2795,57 @@ export function Schedule({
         )}
       </div>
 
-      <div className="schedule-legend planner-legend">
-        <span>
-          <i className="key-bar" /> Actividad
-        </span>
-        <span>
-          <i className="key-critical" /> Ruta crítica
-        </span>
-        <span>
-          <i className="key-phase" /> Fase
-        </span>
-        <span>
-          <i className="key-milestone" /> Hito
-        </span>
-        {baselineSet && (
-          <span>
-            <i className="key-baseline" /> Línea base
-          </span>
-        )}
-        {draft.tasks.some((t) => t.deadline) && (
-          <span>
-            <i className="key-deadline" /> Fecha límite
-          </span>
-        )}
-        {draft.status_date && (
-          <span>
-            <i className="key-status" /> Fecha de seguimiento
-          </span>
-        )}
-      </div>
+      <Legend
+        items={[
+          {
+            key: "key-bar",
+            name: "Actividad",
+            text: "Tiene margen: puede atrasarse un poco sin cambiar el final de la obra (su fecha límite, si tiene, se revisa aparte).",
+          },
+          {
+            key: "key-critical",
+            name: "Ruta crítica",
+            text: "No tiene margen: si se atrasa, se mueve el final de la obra o se incumple una fecha obligatoria.",
+          },
+          {
+            key: "key-phase",
+            name: "Fase",
+            text: "Agrupa actividades; su barra va del inicio de la primera al fin de la última.",
+          },
+          {
+            key: "key-milestone",
+            name: "Hito",
+            text: "Una fecha clave sin duración, como el acta de inicio o una entrega.",
+          },
+          ...(baselineSet
+            ? [
+                {
+                  key: "key-baseline",
+                  name: "Línea base",
+                  text: "Las fechas guardadas con «Fijar línea base», para comparar: si el inicio o el fin de la barra de color quedan a la derecha de los de la gris, va atrasada.",
+                },
+              ]
+            : []),
+          ...(draft.tasks.some((t) => t.deadline)
+            ? [
+                {
+                  key: "key-deadline",
+                  name: "Fecha límite",
+                  text: "Un compromiso que no mueve la actividad: se pone en rojo si termina después.",
+                },
+              ]
+            : []),
+          ...(draft.status_date
+            ? [
+                {
+                  key: "key-status",
+                  name: "Fecha de seguimiento",
+                  text: "La fecha de corte con la que se mide cuánto debería llevar cada actividad.",
+                },
+              ]
+            : []),
+        ]}
+      />
       <details className="planner-help">
         <summary>¿Cómo se usa esta tabla?</summary>
         <ul className="planner-tips">
@@ -3611,6 +3633,61 @@ function CalendarDialog({
 /** The whole schedule laid out for paper: every phase unfolded, the table
  * on the left and the Gantt scaled to the page width. The browser's print
  * dialog prints it or saves it as PDF. */
+/** The chart's legend: each item opens a short explanation. */
+function Legend({
+  items,
+}: {
+  items: { key: string; name: string; text: string }[];
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as globalThis.Node)) setOpen(null);
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(null);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const shown = items.find((i) => i.key === open);
+  return (
+    <div className="schedule-legend planner-legend" ref={box}>
+      {items.map((item) => (
+        <button
+          key={item.key}
+          className={"legend-item" + (open === item.key ? " open" : "")}
+          aria-expanded={open === item.key}
+          aria-controls="legend-explanation"
+          title="¿Qué significa?"
+          aria-label={`${item.name}: ¿qué significa?`}
+          onClick={() => setOpen(open === item.key ? null : item.key)}
+        >
+          <i className={item.key} /> {item.name}
+        </button>
+      ))}
+      {/* Always there (empty when closed) so screen readers announce it. */}
+      <p
+        id="legend-explanation"
+        className={"legend-explanation" + (shown ? "" : " empty")}
+        role="status"
+      >
+        {shown && (
+          <>
+            <b>{shown.name}:</b> {shown.text}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function PrintSchedule({
   title,
   rows,

@@ -3429,3 +3429,37 @@ label.btn:has(input:focus-visible) {
   cursor: grabbing;
   user-select: none;
 }
+
+/* Legend items explain themselves when clicked. */
+.schedule-legend .legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  margin: -4px -2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  cursor: help;
+}
+.schedule-legend .legend-item:hover,
+.schedule-legend .legend-item.open {
+  border-color: var(--border);
+  background: var(--soft);
+  color: var(--ink);
+}
+.legend-explanation {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.legend-explanation.empty {
+  display: none;
+}
