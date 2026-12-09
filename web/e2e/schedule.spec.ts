@@ -692,3 +692,48 @@ test("Botón Colores en la barra de herramientas", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
+
+test("Vínculos: resaltar al pasar el mouse y elegir cuáles mostrar", async ({
+  page,
+}) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "vinculos", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Inicio del proyecto").fill("2026-11-02");
+  await page.getByLabel("Primera actividad").fill("A");
+  for (const name of ["B", "C"]) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(name);
+  }
+  for (const [name, pred] of [
+    ["B", "1"],
+    ["C", "2"],
+  ]) {
+    const box = page.getByLabel(`Buscar predecesora de ${name}`);
+    await box.fill(pred);
+    await box.press("Enter");
+  }
+  const links = page.locator(".planner-links > path");
+  await expect(links).toHaveCount(2);
+  // Hovering B highlights both its links; hovering A, only its own.
+  await page
+    .locator("[data-row-task]")
+    .nth(1)
+    .hover({ position: { x: 600, y: 10 } });
+  await expect(page.locator(".planner-links > path.related")).toHaveCount(2);
+  await page
+    .locator("[data-row-task]")
+    .nth(0)
+    .hover({ position: { x: 600, y: 10 } });
+  await expect(page.locator(".planner-links > path.related")).toHaveCount(1);
+  await expect(page.locator(".planner-links > path.faded")).toHaveCount(1);
+
+  const view = page.getByLabel("Vínculos");
+  await view.selectOption("none");
+  await expect(links).toHaveCount(0);
+  await view.selectOption("all");
+  await expect(links).toHaveCount(2);
+});
