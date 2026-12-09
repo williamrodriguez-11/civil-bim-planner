@@ -518,6 +518,44 @@ export function Schedule({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
   const [active, setActive] = useState<Active | null>(null);
+  // The activity under the mouse: its links are highlighted straight on
+  // the drawn lines, so moving the mouse doesn't redraw the schedule.
+  const hoverRef = useRef<number | null>(null);
+  const linksRef = useRef<SVGSVGElement>(null);
+  const paintLinks = (focus: number | null) => {
+    linksRef.current
+      ?.querySelectorAll<SVGPathElement>(":scope > path")
+      .forEach((path) => {
+        const mine =
+          focus !== null &&
+          (Number(path.dataset.from) === focus ||
+            Number(path.dataset.to) === focus);
+        path.classList.toggle("related", mine);
+        path.classList.toggle("faded", focus !== null && !mine);
+      });
+  };
+  // Which dependency lines to draw; a view preference kept in this browser.
+  type LinkView = "all" | "critical" | "selected" | "none";
+  const [linkView, setLinkViewState] = useState<LinkView>(() => {
+    try {
+      const saved = localStorage.getItem("civil-link-view");
+      return (["all", "critical", "selected", "none"] as const).includes(
+        saved as LinkView,
+      )
+        ? (saved as LinkView)
+        : "all";
+    } catch {
+      return "all";
+    }
+  });
+  const setLinkView = (view: LinkView) => {
+    setLinkViewState(view);
+    try {
+      localStorage.setItem("civil-link-view", view);
+    } catch {
+      // Only for this visit.
+    }
+  };
   const [scale, setScale] = useState<Scale>("week");
   // Free zoom of the Gantt (pixels per day); null = the chosen scale.
   const [zoom, setZoom] = useState<number | null>(null);
@@ -1440,7 +1478,36 @@ export function Schedule({
 
   const rowIndex = new Map<number, number>();
   visible.forEach((r, i) => r.kind === "task" && rowIndex.set(r.id, i));
-  const arrows: { d: string; critical: boolean; key: string }[] = [];
+  const arrows: {
+    d: string;
+    critical: boolean;
+    key: string;
+    from: number;
+    to: number;
+  }[] = [];
+  // A path through the given points with its corners rounded.
+  const rounded = (points: [number, number][], r = 5) => {
+    let d = `M${points[0][0]} ${points[0][1]}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const [px, py] = points[i - 1];
+      const [x, y] = points[i];
+      const [nx, ny] = points[i + 1];
+      const inLen = Math.hypot(x - px, y - py);
+      const outLen = Math.hypot(nx - x, ny - y);
+      const k = Math.min(r, inLen / 2, outLen / 2);
+      if (!k) {
+        d += ` L${x} ${y}`;
+        continue;
+      }
+      const ax = x - ((x - px) / inLen) * k,
+        ay = y - ((y - py) / inLen) * k;
+      const bx = x + ((nx - x) / outLen) * k,
+        by = y + ((ny - y) / outLen) * k;
+      d += ` L${ax} ${ay} Q${x} ${y} ${bx} ${by}`;
+    }
+    const [lx, ly] = points[points.length - 1];
+    return d + ` L${lx} ${ly}`;
+  };
   for (const t of draft.tasks) {
     const to = computed.get(t.id);
     const yTo = rowIndex.get(t.id);
@@ -1460,12 +1527,23 @@ export function Schedule({
       const y1 = yFrom * ROW + ROW / 2,
         y2 = yTo * ROW + ROW / 2;
       const toEnd = link.relation === "FF" || link.relation === "SF";
+      const edgeY = y2 + (y2 > y1 ? -ROW / 2 + 4 : ROW / 2 - 4);
       const d =
         !toEnd && x2 >= x1 + 10
-          ? `M${x1} ${y1} H${x1 + 6} V${y2} H${x2 - 1}`
-          : `M${x1} ${y1} H${x1 + 6} V${y2 + (y2 > y1 ? -ROW / 2 + 4 : ROW / 2 - 4)} H${
-              toEnd ? x2 + 10 : x2 - 10
-            } V${y2} H${toEnd ? x2 + 1 : x2 - 1}`;
+          ? rounded([
+              [x1, y1],
+              [x1 + 6, y1],
+              [x1 + 6, y2],
+              [x2 - 1, y2],
+            ])
+          : rounded([
+              [x1, y1],
+              [x1 + 6, y1],
+              [x1 + 6, edgeY],
+              [toEnd ? x2 + 10 : x2 - 10, edgeY],
+              [toEnd ? x2 + 10 : x2 - 10, y2],
+              [toEnd ? x2 + 1 : x2 - 1, y2],
+            ]);
       // Critical only when this link is the one driving the successor.
       const driving =
         to.driver?.type === "link" &&
@@ -1474,6 +1552,8 @@ export function Schedule({
         d,
         critical: !!(from.critical && to.critical && driving),
         key: `${link.predecessor}-${t.id}`,
+        from: link.predecessor,
+        to: t.id,
       });
     }
   }
@@ -1750,6 +1830,19 @@ export function Schedule({
                 Zoom personalizado
               </option>
             )}
+          </select>
+        </label>
+        <label className="planner-scale">
+          Vínculos
+          <select
+            value={linkView}
+            onChange={(e) => setLinkView(e.target.value as LinkView)}
+            title="Qué flechas de dependencia mostrar"
+          >
+            <option value="all">Todos</option>
+            <option value="critical">Solo ruta crítica</option>
+            <option value="selected">Solo de la actividad elegida</option>
+            <option value="none">Ocultar</option>
           </select>
         </label>
         <span className="zoom-buttons" role="group" aria-label="Zoom del Gantt">
@@ -2087,6 +2180,20 @@ export function Schedule({
               }
               ref={rowsRef}
               style={{ height: Math.max(1, visible.length) * ROW }}
+              onPointerOver={(e) => {
+                if (linkView === "none") return;
+                const row = (e.target as HTMLElement).closest<HTMLElement>(
+                  "[data-row-task]",
+                );
+                const id = row ? Number(row.dataset.rowTask) : null;
+                if (id === hoverRef.current) return;
+                hoverRef.current = id;
+                paintLinks(id ?? (active?.kind === "task" ? active.id : null));
+              }}
+              onPointerLeave={() => {
+                hoverRef.current = null;
+                paintLinks(active?.kind === "task" ? active.id : null);
+              }}
               onPointerDown={(e) => {
                 // Dragging an empty part of the chart moves the view.
                 const target = e.target as HTMLElement;
@@ -2159,6 +2266,7 @@ export function Schedule({
                 )}
               </div>
               <svg
+                ref={linksRef}
                 className="planner-links"
                 style={{ left: tableWidth }}
                 width={timelineWidth}
@@ -2206,14 +2314,44 @@ export function Schedule({
                       />
                     );
                   })()}
-                {arrows.map((a) => (
-                  <path
-                    key={a.key}
-                    d={a.d}
-                    className={a.critical ? "critical" : ""}
-                    markerEnd={`url(#${a.critical ? "arrow-critical" : "arrow"})`}
-                  />
-                ))}
+                {(() => {
+                  // The activity whose links stand out: under the mouse, or
+                  // the one open in the details.
+                  // The row under the mouse first, then the open activity.
+                  const focus =
+                    hoverRef.current ??
+                    (active?.kind === "task" ? active.id : null);
+                  // «Solo de la actividad elegida»: the open activity and the
+                  // ticked ones; hovering only highlights.
+                  const chosenIds = new Set(selected);
+                  if (active?.kind === "task") chosenIds.add(active.id);
+                  return arrows
+                    .filter(
+                      (a) =>
+                        linkView === "all" ||
+                        (linkView === "critical" && a.critical) ||
+                        (linkView === "selected" &&
+                          (chosenIds.has(a.from) || chosenIds.has(a.to))),
+                    )
+                    .map((a) => {
+                      const related =
+                        focus !== null && (a.from === focus || a.to === focus);
+                      return (
+                        <path
+                          key={a.key}
+                          d={a.d}
+                          data-from={a.from}
+                          data-to={a.to}
+                          className={
+                            (a.critical ? "critical" : "") +
+                            (related ? " related" : "") +
+                            (focus !== null && !related ? " faded" : "")
+                          }
+                          markerEnd={`url(#${a.critical ? "arrow-critical" : "arrow"})`}
+                        />
+                      );
+                    });
+                })()}
               </svg>
 
               {rowDrag?.target && (
