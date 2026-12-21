@@ -323,6 +323,9 @@ function circleGroups(all: Task[]) {
   return group;
 }
 
+/** Which dependency arrows the printed chart draws. */
+type PrintLinks = "critical" | "driving" | "all" | "none";
+
 const RELATION_CODES: Record<string, string> = {
   FC: "FS",
   FS: "FS",
@@ -576,9 +579,7 @@ export function Schedule({
   // While true, the paper layout is mounted and the print dialog opens.
   const [printing, setPrinting] = useState(false);
   // Which arrows go on paper; chosen each time «Imprimir / PDF» is used.
-  const [printLinks, setPrintLinks] = useState<"all" | "critical" | "none">(
-    "critical",
-  );
+  const [printLinks, setPrintLinks] = useState<PrintLinks>("critical");
   useEffect(() => {
     if (!printing) return;
     const done = () => setPrinting(false);
@@ -4061,7 +4062,7 @@ function PrintMenu({
 }: {
   disabled: boolean;
   waiting: boolean;
-  print: (links: "all" | "critical" | "none") => void;
+  print: (links: PrintLinks) => void;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -4084,14 +4085,19 @@ function PrintMenu({
     };
   }, [open]);
   const options: {
-    links: "all" | "critical" | "none";
+    links: PrintLinks;
     name: string;
     text: string;
   }[] = [
     {
+      links: "driving",
+      name: "Las que fijan cada fecha (recomendado)",
+      text: "Una flecha por actividad: la de la dependencia que decide cuándo empieza. El resto se lee en la columna Predecesoras.",
+    },
+    {
       links: "critical",
-      name: "Solo la ruta crítica (recomendado)",
-      text: "Flechas solo donde un atraso mueve la entrega; el resto se lee en la columna Predecesoras.",
+      name: "Solo la ruta crítica",
+      text: "Flechas solo donde un atraso mueve la entrega.",
     },
     {
       links: "all",
@@ -4343,7 +4349,7 @@ function PrintSchedule({
   names: Map<number, string>;
   unsaved: boolean;
   /** Which dependency arrows to draw (the «Vínculos» choice). */
-  links: "all" | "critical" | "none";
+  links: PrintLinks;
 }) {
   const spans = [
     ...[...schedule.values()].map((r) => [r.start, r.finish]),
@@ -4446,6 +4452,11 @@ function PrintSchedule({
   // Vertical runs at the same x from different predecessors get their own
   // lane (2 px apart), so two links never look like one.
   const lanes = new Map<string, { pred: number; lo: number; hi: number }[][]>();
+  // Whether the first lane at x is still free for this predecessor's run.
+  const firstLaneFree = (x: number, pred: number, lo: number, hi: number) =>
+    (lanes.get(x.toFixed(2))?.[0] ?? []).every(
+      (r) => r.pred === pred || r.lo > hi || lo > r.hi,
+    );
   const laneFor = (x: number, pred: number, lo: number, hi: number) => {
     const key = x.toFixed(2);
     const runs = lanes.get(key) ?? [];
@@ -4477,7 +4488,15 @@ function PrintSchedule({
         b.critical &&
         b.driver?.type === "link" &&
         b.driver.predecessor === a.id;
-      if (links === "none" || (links === "critical" && !critical)) continue;
+      // The link that sets the successor's dates (as on screen).
+      const driving =
+        b.driver?.type === "link" && b.driver.predecessor === a.id;
+      if (
+        links === "none" ||
+        (links === "critical" && !critical) ||
+        (links === "driving" && !driving)
+      )
+        continue;
       const down = ia < ib;
       const lo = Math.min(ia, ib);
       const hi = Math.max(ia, ib);
@@ -4491,22 +4510,25 @@ function PrintSchedule({
       const bEnd = b.milestone ? bStart : pos(b.finish, true);
       const dropAt =
         side === "start" ? Math.max(from, bStart) : Math.min(from, bEnd);
-      const drop =
-        !straight &&
-        down &&
-        dropAt >= bStart - 0.5 &&
-        dropAt <= bEnd + 0.5 &&
-        // Only onto a bar wide enough for the arrow, its 4 px inset and up
-        // to three lanes (about 13 px; 1 % is about 6 px on A4).
-        (b.milestone || (bEnd - bStart) * 6.4 >= 13);
+      const onBar =
+        !straight && down && dropAt >= bStart - 0.5 && dropAt <= bEnd + 0.5;
+      // A bar too short for the arrow, its 4 px inset and the lanes (about
+      // 13 px; 1 % is about 6 px on A4) takes one arrow on its middle
+      // instead of a hook around its side; a second one goes round.
+      const short = !b.milestone && (bEnd - bStart) * 6.4 < 13;
+      const narrow =
+        onBar && short && firstLaneFree((bStart + bEnd) / 2, a.id, lo, hi);
+      const drop = onBar && (!short || narrow);
       // Where the vertical run goes: the predecessor's edge, or the drop.
-      const runX = drop ? dropAt : from;
-      const runDx0 = drop ? (b.milestone ? 0 : side === "start" ? 4 : -4) : 0;
+      const runX = drop ? (narrow ? (bStart + bEnd) / 2 : dropAt) : from;
+      const runDx0 =
+        drop && !narrow && !b.milestone ? (side === "start" ? 4 : -4) : 0;
       // At most three extra lanes, turned inward near the right edge so they
       // stay on the sheet.
-      const dx =
-        runDx0 +
-        Math.min(3, laneFor(runX, a.id, lo, hi)) * 2 * (runX > 90 ? -1 : 1);
+      const lane = laneFor(runX, a.id, lo, hi);
+      const dx = narrow
+        ? 0
+        : runDx0 + Math.min(3, lane) * 2 * (runX > 90 ? -1 : 1);
       // From the predecessor's bar edge to its lane.
       if (dx || runX !== from)
         add(ia, {
