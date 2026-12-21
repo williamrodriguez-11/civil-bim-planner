@@ -492,6 +492,10 @@ export function Schedule({
 
   // While true, the paper layout is mounted and the print dialog opens.
   const [printing, setPrinting] = useState(false);
+  // Which arrows go on paper; chosen each time «Imprimir / PDF» is used.
+  const [printLinks, setPrintLinks] = useState<"all" | "critical" | "none">(
+    "critical",
+  );
   useEffect(() => {
     if (!printing) return;
     const done = () => setPrinting(false);
@@ -1528,8 +1532,39 @@ export function Schedule({
         y2 = yTo * ROW + ROW / 2;
       const toEnd = link.relation === "FF" || link.relation === "SF";
       const edgeY = y2 + (y2 > y1 ? -ROW / 2 + 4 : ROW / 2 - 4);
-      const d =
-        !toEnd && x2 >= x1 + 10
+      // Too close to come in from the side (the successor starts right at,
+      // or a little before, the predecessor's end): the arrow drops onto
+      // the top of the bar instead, as in Project.
+      // Where the successor is drawn: a milestone is a 16 px diamond
+      // around its instant, an activity its bar.
+      const center = to.milestone ? x(to.start, !!to.at_day_end) : 0;
+      const span = to.milestone
+        ? [center - 8, center + 8]
+        : [x(to.start), x(to.finish, true)];
+      const dropX = to.milestone
+        ? center
+        : toEnd
+          ? Math.min(x1 + 4, x2 - 4)
+          : Math.max(x1 + 4, x2 + 4);
+      const down = y2 > y1;
+      const drop =
+        down &&
+        !(!toEnd && x2 >= x1 + 10) &&
+        !(toEnd && x2 <= x1 - 10) &&
+        // The arrow lands on the drawn shape, not beside it.
+        dropX >= span[0] + 2 &&
+        dropX <= span[1] - 2 &&
+        // and the predecessor is close enough to come straight down.
+        Math.abs(dropX - x1) <= 12;
+      // Top of the successor's bar (bars start 9 px into the row).
+      const barTop = yTo * ROW + (to.milestone ? 6 : 8);
+      const d = drop
+        ? rounded([
+            [x1, y1],
+            [dropX, y1],
+            [dropX, barTop],
+          ])
+        : !toEnd && x2 >= x1 + 10
           ? rounded([
               [x1, y1],
               [x1 + 6, y1],
@@ -1882,17 +1917,14 @@ export function Schedule({
           baseline={baselineSet}
           setColors={(colors) => setDraft({ ...draft, colors })}
         />
-        <button
-          onClick={() => setPrinting(true)}
+        <PrintMenu
           disabled={!timeline.schedule.length || !fresh || printing}
-          title={
-            !fresh
-              ? "Espera a que se recalculen las fechas"
-              : "Imprime el cronograma o guárdalo en PDF"
-          }
-        >
-          <Printer size={15} /> Imprimir / PDF
-        </button>
+          waiting={!fresh}
+          print={(links) => {
+            setPrintLinks(links);
+            setPrinting(true);
+          }}
+        />
         <a
           className={"btn" + (dirty ? " disabled" : "")}
           aria-disabled={dirty}
@@ -3111,6 +3143,7 @@ export function Schedule({
         createPortal(
           <div className="print-root" style={colorVars(draft.colors, true)}>
             <PrintSchedule
+              links={printLinks}
               title={state.project.name}
               rows={outlineRows(tree, new Set())}
               schedule={computed}
@@ -3863,6 +3896,100 @@ function themeColor(color: GanttColor) {
   return /^#[0-9a-f]{6}$/i.test(value) ? value : DEFAULT_COLORS[color];
 }
 
+/** «Imprimir / PDF»: first, which dependency arrows go on paper. */
+function PrintMenu({
+  disabled,
+  waiting,
+  print,
+}: {
+  disabled: boolean;
+  waiting: boolean;
+  print: (links: "all" | "critical" | "none") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as globalThis.Node)) setOpen(false);
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    box.current?.querySelector<HTMLButtonElement>(".print-option")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const options: {
+    links: "all" | "critical" | "none";
+    name: string;
+    text: string;
+  }[] = [
+    {
+      links: "critical",
+      name: "Solo la ruta crítica (recomendado)",
+      text: "Flechas solo donde un atraso mueve la entrega; el resto se lee en la columna Predecesoras.",
+    },
+    {
+      links: "all",
+      name: "Todas las flechas",
+      text: "Cada dependencia dibujada; en cronogramas grandes se cruzan muchas líneas.",
+    },
+    {
+      links: "none",
+      name: "Sin flechas",
+      text: "Solo barras y la columna Predecesoras.",
+    },
+  ];
+  return (
+    <div className="color-menu" ref={box}>
+      <button
+        aria-expanded={open}
+        aria-controls="print-panel"
+        disabled={disabled}
+        title={
+          waiting
+            ? "Espera a que se recalculen las fechas"
+            : "Imprime el cronograma o guárdalo en PDF"
+        }
+        onClick={() => setOpen(!open)}
+      >
+        <Printer size={15} /> Imprimir / PDF
+      </button>
+      {open && (
+        <div
+          id="print-panel"
+          className="color-panel print-panel"
+          role="group"
+          aria-label="Flechas en el PDF"
+        >
+          <b>¿Qué flechas incluir?</b>
+          {options.map((o) => (
+            <button
+              key={o.links}
+              type="button"
+              className="print-option"
+              onClick={() => {
+                setOpen(false);
+                print(o.links);
+              }}
+            >
+              <span>{o.name}</span>
+              <small>{o.text}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** «Colores» in the toolbar: every Gantt color in one place. */
 function ColorMenu({
   colors,
@@ -4044,6 +4171,7 @@ function Legend({
  * on the left and the Gantt scaled to the page width. The browser's print
  * dialog prints it or saves it as PDF. */
 function PrintSchedule({
+  links,
   title,
   rows,
   schedule,
@@ -4057,6 +4185,8 @@ function PrintSchedule({
   phases: Map<string, Phase>;
   names: Map<number, string>;
   unsaved: boolean;
+  /** Which dependency arrows to draw (the «Vínculos» choice). */
+  links: "all" | "critical" | "none";
 }) {
   const spans = [
     ...[...schedule.values()].map((r) => [r.start, r.finish]),
@@ -4118,7 +4248,7 @@ function PrintSchedule({
   // Each piece is a line positioned in the row's chart cell: x in % of the
   // chart plus a shift in px; y either the bar's middle (7.5 px) or the
   // row's top or bottom edge.
-  type Y = "top" | "mid" | "bottom";
+  type Y = "top" | "mid" | "bar" | "bottom";
   type Piece =
     | { kind: "v"; x: number; dx: number; from: Y; to: Y; critical: boolean }
     | {
@@ -4133,7 +4263,9 @@ function PrintSchedule({
     | {
         kind: "arrow";
         x: number;
-        side: "start" | "finish";
+        dx: number;
+        // Into the bar's start (→), its finish (←) or onto its top (↓).
+        side: "start" | "finish" | "down";
         milestone: boolean;
         critical: boolean;
       };
@@ -4188,30 +4320,47 @@ function PrintSchedule({
         b.critical &&
         b.driver?.type === "link" &&
         b.driver.predecessor === a.id;
+      if (links === "none" || (links === "critical" && !critical)) continue;
       const down = ia < ib;
       const lo = Math.min(ia, ib);
       const hi = Math.max(ia, ib);
+      // Room to come straight in from the arrowhead's side (the chart is
+      // about 640 px on A4, so 1 % is about 6 px)?
+      const lead = (side === "start" ? GAP : -GAP) / 6.4;
+      const straight = side === "start" ? from + lead < to : from + lead > to;
+      // If not, and the successor is below: drop onto the top of its bar,
+      // as in Project, just inside the side the link reaches.
+      const bStart = b.milestone ? pos(b.start, !!b.at_day_end) : pos(b.start);
+      const bEnd = b.milestone ? bStart : pos(b.finish, true);
+      const dropAt =
+        side === "start" ? Math.max(from, bStart) : Math.min(from, bEnd);
+      const drop =
+        !straight &&
+        down &&
+        dropAt >= bStart - 0.5 &&
+        dropAt <= bEnd + 0.5 &&
+        // Only onto a bar wide enough for the arrow, its 4 px inset and up
+        // to three lanes (about 13 px; 1 % is about 6 px on A4).
+        (b.milestone || (bEnd - bStart) * 6.4 >= 13);
+      // Where the vertical run goes: the predecessor's edge, or the drop.
+      const runX = drop ? dropAt : from;
+      const runDx0 = drop ? (b.milestone ? 0 : side === "start" ? 4 : -4) : 0;
       // At most three extra lanes, turned inward near the right edge so they
       // stay on the sheet.
       const dx =
-        Math.min(3, laneFor(from, a.id, lo, hi)) * 2 * (from > 90 ? -1 : 1);
-      // An offset lane is joined to the bar's edge in the predecessor's row.
-      if (dx)
+        runDx0 +
+        Math.min(3, laneFor(runX, a.id, lo, hi)) * 2 * (runX > 90 ? -1 : 1);
+      // From the predecessor's bar edge to its lane.
+      if (dx || runX !== from)
         add(ia, {
           kind: "h",
           y: "mid",
           x1: from,
           dx1: 0,
-          x2: from,
+          x2: runX,
           dx2: dx,
           critical,
         });
-      // Room to come straight in from the arrowhead's side? Otherwise the
-      // line goes along the row's edge to a point beside the bar first.
-      // The chart is about 640 px wide on A4, so 1 % is about 6 px; the
-      // lane offset counts too.
-      const lead = (dx + (side === "start" ? GAP : -GAP)) / 6.4;
-      const straight = side === "start" ? from + lead < to : from + lead > to;
       const near: Y = down ? "top" : "bottom";
       for (let k = lo; k <= hi; k++) {
         const atA = k === ia;
@@ -4221,21 +4370,34 @@ function PrintSchedule({
             ? ["mid", "bottom"]
             : ["top", "mid"]
           : atB
-            ? straight
-              ? down
-                ? ["top", "mid"]
-                : ["mid", "bottom"]
-              : [near, near]
+            ? drop
+              ? ["top", "bar"]
+              : straight
+                ? down
+                  ? ["top", "mid"]
+                  : ["mid", "bottom"]
+                : [near, near]
             : ["top", "bottom"];
         if (ends[0] !== ends[1])
           add(k, {
             kind: "v",
-            x: from,
+            x: runX,
             dx,
             from: ends[0],
             to: ends[1],
             critical,
           });
+      }
+      if (drop) {
+        add(ib, {
+          kind: "arrow",
+          x: runX,
+          dx,
+          side: "down",
+          milestone: !!b.milestone,
+          critical,
+        });
+        continue;
       }
       const approach = side === "start" ? -GAP : GAP;
       if (straight)
@@ -4279,6 +4441,7 @@ function PrintSchedule({
       add(ib, {
         kind: "arrow",
         x: to,
+        dx: 0,
         side,
         milestone: !!b.milestone,
         critical,
@@ -4286,8 +4449,15 @@ function PrintSchedule({
     }
   }
   const MID = 7.5;
+  // "bar": the top of the bar (bars sit 3 px into the row).
   const yOf = (y: Y) =>
-    y === "top" ? "0px" : y === "mid" ? `${MID}px` : "100%";
+    y === "top"
+      ? "0px"
+      : y === "mid"
+        ? `${MID}px`
+        : y === "bar"
+          ? "2px"
+          : "100%";
   const at = (x: number, dx: number) => `calc(${x}% + ${dx}px)`;
   const drawPieces = (k: number) =>
     (pieces.get(k) ?? []).map((piece, n) => {
@@ -4328,14 +4498,37 @@ function PrintSchedule({
           key={n}
           className={
             "print-arrow " +
-            (piece.side === "start" ? "right" : "left") +
+            (piece.side === "start"
+              ? "right"
+              : piece.side === "finish"
+                ? "left"
+                : "down") +
             (piece.milestone ? " milestone" : "") +
             tone
           }
-          style={{ left: `${piece.x}%` }}
+          style={{ left: at(piece.x, piece.dx) }}
         />
       );
     });
+
+  // Predecessors as in Project: «3.2», «3.4CC», «2.1FC+2».
+  const CODES: Record<string, string> = {
+    FS: "FC",
+    SS: "CC",
+    FF: "FF",
+    SF: "CF",
+  };
+  const predText = (r: Scheduled) =>
+    r.links
+      .map((l) => {
+        const p = schedule.get(l.predecessor);
+        if (!p) return "";
+        const lag = l.lag ? (l.lag > 0 ? `+${l.lag}` : String(l.lag)) : "";
+        const code = l.relation === "FS" && !lag ? "" : CODES[l.relation];
+        return p.wbs + code + lag;
+      })
+      .filter(Boolean)
+      .join("; ");
 
   // The schedule's own dates (deadlines only widen the chart).
   const work = [
@@ -4374,6 +4567,7 @@ function PrintSchedule({
             <th className="p-num">Días</th>
             <th className="p-date">Inicio</th>
             <th className="p-date">Fin</th>
+            <th className="p-pred">Predecesoras</th>
             <th className="p-gantt">
               <div className="print-axis">
                 {ticks.map((t) => (
@@ -4401,6 +4595,7 @@ function PrintSchedule({
                   <td className="p-num">{p ? p.duration : ""}</td>
                   <td className="p-date">{p ? day(p.start) : ""}</td>
                   <td className="p-date">{p ? day(p.finish) : ""}</td>
+                  <td className="p-pred" />
                   <td className="p-gantt">
                     {drawPieces(k)}
                     <div className="print-track">
@@ -4439,6 +4634,7 @@ function PrintSchedule({
                 <td className="p-num">{c.milestone ? "Hito" : c.duration}</td>
                 <td className="p-date">{day(c.start)}</td>
                 <td className="p-date">{day(c.finish)}</td>
+                <td className="p-pred">{predText(c)}</td>
                 <td className="p-gantt">
                   {drawPieces(k)}
                   <div className="print-track">

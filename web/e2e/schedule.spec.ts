@@ -381,6 +381,8 @@ test("Imprimir o guardar el cronograma en PDF", async ({ page }, info) => {
   const print = page.getByRole("button", { name: "Imprimir / PDF" });
   await expect(print).toBeEnabled();
   await print.click();
+  // It first asks which arrows to include.
+  await page.getByRole("button", { name: /^Todas las flechas/ }).click();
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { printed: number }).printed),
@@ -394,6 +396,8 @@ test("Imprimir o guardar el cronograma en PDF", async ({ page }, info) => {
   await expect(sheet.locator(".print-milestone").first()).toBeAttached();
   // Dependency arrows are printed too (two links: two arrowheads).
   await expect(sheet.locator(".print-arrow")).toHaveCount(2);
+  // With the predecessors written out, as in Project.
+  await expect(sheet.locator("tbody tr").nth(1).locator(".p-pred")).toHaveText("1");
 
   // On paper only the sheet shows.
   await page.emulateMedia({ media: "print" });
