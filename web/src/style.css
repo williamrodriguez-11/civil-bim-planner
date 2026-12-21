@@ -3004,7 +3004,7 @@ details.details-card:not([open]) {
   color: #4e5f58;
 }
 .print-table .p-name {
-  width: 58mm;
+  width: 52mm;
 }
 .print-table .p-num {
   width: 10mm;
@@ -3676,4 +3676,46 @@ label.btn:has(input:focus-visible) {
     right: 16px;
     bottom: 16px;
   }
+}
+
+/* Predecessors column in the PDF. */
+.print-table .p-pred {
+  width: 22mm;
+  font-size: 7.5pt;
+  color: #4e5f58;
+}
+.print-table td.p-pred {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Arrow that drops onto the top of a bar. */
+.print-arrow.down {
+  top: -2px;
+  margin-left: -3.5px;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 5px solid #8a9a92;
+  border-bottom: 0;
+}
+.print-arrow.down.critical {
+  border-top-color: var(--p-critical, #b5532a);
+}
+/* «Imprimir / PDF» options. */
+.print-panel {
+  min-width: min(310px, calc(100vw - 32px));
+}
+.print-panel > b {
+  font-size: 13px;
+}
+.print-option {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  white-space: normal;
+}
+.print-option small {
+  color: var(--muted);
+  font-weight: normal;
 }
