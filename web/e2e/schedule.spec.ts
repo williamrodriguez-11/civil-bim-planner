@@ -101,18 +101,19 @@ test("Arma un cronograma desde cero: pegar, fases, encadenar, hito, recalcular, 
   await expect(why).toContainText("Empieza cuando termine «Zapatas» (FC)");
   await expect(why).toContainText("sábado");
 
-  // Errors appear on the cell: a circular dependency names its activities.
+  // A link that would close a circle is refused on the cell itself.
   await page
     .getByLabel("Buscar predecesora de Excavación")
     .fill("2.4 · Entrega de obra");
-  await expect(page.getByRole("alert")).toContainText("Dependencia circular");
   await expect(
     page.getByLabel("Buscar predecesora de Excavación"),
   ).toHaveAttribute("aria-invalid", "true");
-  await rowOf(page, "Excavación")
-    .getByRole("button", { name: "Quitar predecesora Entrega de obra" })
+  await expect(page.locator(".planner-problem")).toHaveCount(0);
+  await page
+    .getByRole("button", {
+      name: "Borrar la predecesora escrita en Excavación",
+    })
     .click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
 
   // 6. Save, reload and export.
   await page.getByRole("button", { name: "Guardar cronograma" }).click();
@@ -281,6 +282,30 @@ test("Como en Project: fechas en la tabla, predecesoras por número y enlazar ar
   ).toBeVisible();
   await expect(date("Inicio", "Columnas")).toHaveText("18 nov");
 
+  // A link that would close a circle is refused right away.
+  const first = page.getByLabel("Buscar predecesora de Desmonte y limpieza");
+  await first.fill("3");
+  await first.press("Enter");
+  await expect(first).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator(".planner-problem")).toHaveCount(0);
+  await page
+    .getByRole("button", {
+      name: "Borrar la predecesora escrita en Desmonte y limpieza",
+    })
+    .click();
+  // Dragging back from «Columnas» onto «Zapatas» is refused too.
+  const back = page
+    .locator(".planner-row", { has: page.locator('input[value="Columnas"]') })
+    .locator(".bar");
+  const c = (await back.boundingBox())!;
+  const z = (await row.locator(".planner-track").boundingBox())!;
+  await page.mouse.move(c.x + c.width - 3, c.y + c.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(z.x + 40, z.y + z.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText(/se formaría un círculo/)).toBeVisible();
+  await expect(page.locator(".planner-problem")).toHaveCount(0);
+
   // Both fixed dates set: the panel offers to fit the duration to them.
   await page.getByLabel("Nombre de la actividad 1", { exact: true }).focus();
   await page.getByLabel("No empezar antes del").fill("2026-11-16");
@@ -397,7 +422,9 @@ test("Imprimir o guardar el cronograma en PDF", async ({ page }, info) => {
   // Dependency arrows are printed too (two links: two arrowheads).
   await expect(sheet.locator(".print-arrow")).toHaveCount(2);
   // With the predecessors written out, as in Project.
-  await expect(sheet.locator("tbody tr").nth(1).locator(".p-pred")).toHaveText("1");
+  await expect(sheet.locator("tbody tr").nth(1).locator(".p-pred")).toHaveText(
+    "1",
+  );
 
   // On paper only the sheet shows.
   await page.emulateMedia({ media: "print" });
@@ -740,4 +767,59 @@ test("Vínculos: resaltar al pasar el mouse y elegir cuáles mostrar", async ({
   await expect(links).toHaveCount(0);
   await view.selectOption("all");
   await expect(links).toHaveCount(2);
+});
+
+test("Un círculo que ya existe se quita con un clic desde el aviso", async ({
+  page,
+}) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "circulo", password: "prueba de calendario" },
+  });
+  const { id } = await (
+    await page.request.post("/api/projects", { data: { name: "Obra" } })
+  ).json();
+  // An unsaved draft from before the check existed, with a circle in it.
+  await page.goto("/");
+  const project = await (await page.request.get(`/api/projects/${id}`)).json();
+  const plan = {
+    ...project.plan,
+    start: "2026-11-02",
+    tasks: [
+      {
+        id: 1,
+        wbs: "1",
+        name: "Hidrolavadora",
+        duration: 3,
+        links: [{ predecessor: 2, relation: "SS", lag: 0 }],
+      },
+      {
+        id: 2,
+        wbs: "2",
+        name: "Excavación",
+        duration: 5,
+        links: [{ predecessor: 1, relation: "FS", lag: 0 }],
+      },
+    ],
+  };
+  await page.evaluate(
+    ([id, revision, plan]) =>
+      sessionStorage.setItem(
+        `civil-plan-draft:${id}`,
+        JSON.stringify({ revision, plan }),
+      ),
+    [id, project.project.revision, plan] as const,
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  const alert = page.locator(".planner-problem");
+  await expect(alert).toContainText("Dependencia circular");
+  await alert
+    .getByRole("button", {
+      name: "Quitar: «Excavación» depende de «Hidrolavadora»",
+    })
+    .click();
+  await expect(alert).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Inicio de Excavación:/ }),
+  ).toHaveText("2 nov");
 });

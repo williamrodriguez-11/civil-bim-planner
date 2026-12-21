@@ -240,6 +240,89 @@ function ColumnResizer({
   );
 }
 
+/** The activities that depend on `id`, directly or through others, plus
+ * `id` itself: making any of them a predecessor of `id` closes a circle. */
+function dependents(tasks: Task[], id: number) {
+  const after = new Map<number, number[]>();
+  // As the schedule sees it: unnamed rows are left out (see cleaned()).
+  for (const t of tasks.filter((t) => t.name.trim()))
+    for (const l of t.links) {
+      const list = after.get(l.predecessor);
+      if (list) list.push(t.id);
+      else after.set(l.predecessor, [t.id]);
+    }
+  const seen = new Set([id]);
+  const stack = [id];
+  while (stack.length)
+    for (const next of after.get(stack.pop()!) ?? [])
+      if (!seen.has(next)) {
+        seen.add(next);
+        stack.push(next);
+      }
+  return seen;
+}
+
+/** Groups the activities that depend on each other in a circle: two
+ * activities share a group exactly when each one depends on the other
+ * (Tarjan's strongly connected components, without recursion). */
+function circleGroups(all: Task[]) {
+  const tasks = all.filter((t) => t.name.trim()); // as in cleaned()
+  const ids = new Set(tasks.map((t) => t.id));
+  const preds = new Map(
+    tasks.map((t) => [
+      t.id,
+      t.links.map((l) => l.predecessor).filter((p) => ids.has(p)),
+    ]),
+  );
+  const index = new Map<number, number>();
+  const low = new Map<number, number>();
+  const group = new Map<number, number>();
+  const stack: number[] = [];
+  const onStack = new Set<number>();
+  let counter = 0;
+  for (const root of preds.keys()) {
+    if (index.has(root)) continue;
+    const work: [number, number][] = [[root, 0]];
+    index.set(root, counter);
+    low.set(root, counter++);
+    stack.push(root);
+    onStack.add(root);
+    while (work.length) {
+      const top = work[work.length - 1];
+      const [id, k] = top;
+      const next = preds.get(id)!;
+      if (k < next.length) {
+        top[1]++;
+        const p = next[k];
+        if (!index.has(p)) {
+          index.set(p, counter);
+          low.set(p, counter++);
+          stack.push(p);
+          onStack.add(p);
+          work.push([p, 0]);
+        } else if (onStack.has(p)) {
+          low.set(id, Math.min(low.get(id)!, index.get(p)!));
+        }
+        continue;
+      }
+      work.pop();
+      if (work.length) {
+        const parent = work[work.length - 1][0];
+        low.set(parent, Math.min(low.get(parent)!, low.get(id)!));
+      }
+      if (low.get(id) === index.get(id)) {
+        let member: number;
+        do {
+          member = stack.pop()!;
+          onStack.delete(member);
+          group.set(member, id);
+        } while (member !== id);
+      }
+    }
+  }
+  return group;
+}
+
 const RELATION_CODES: Record<string, string> = {
   FC: "FS",
   FS: "FS",
@@ -1116,6 +1199,18 @@ export function Schedule({
         explicit.includes(l.predecessor) ||
         !t.links.some((x) => x.predecessor === l.predecessor),
     );
+    const after = dependents(draft.tasks, id);
+    const circle = links.find((l) => after.has(l.predecessor));
+    if (circle) {
+      setTyped({
+        ...typed,
+        [id]: {
+          error: `«${names.get(circle.predecessor)}» ya depende de esta actividad: se formaría un círculo.`,
+          text,
+        },
+      });
+      return;
+    }
     const others = t.links.filter(
       (l) => !links.some((x) => x.predecessor === l.predecessor),
     );
@@ -1166,6 +1261,12 @@ export function Schedule({
       );
       return;
     }
+    if (dependents(draft.tasks, to).has(from)) {
+      setNotice(
+        `No se creó el vínculo: «${names.get(from)}» ya depende de «${names.get(to)}», así que se formaría un círculo.`,
+      );
+      return;
+    }
     patchTask(to, {
       links: [...t.links, { predecessor: from, relation: "FS", lag: 0 }],
     });
@@ -1177,6 +1278,12 @@ export function Schedule({
   function addLink(to: number, from: number) {
     const t = tasks.get(to)!;
     if (t.links.some((l) => l.predecessor === from)) return;
+    if (dependents(draft.tasks, to).has(from)) {
+      setNotice(
+        `No se creó el vínculo: «${names.get(from)}» ya depende de «${names.get(to)}», así que se formaría un círculo.`,
+      );
+      return;
+    }
     patchTask(to, {
       links: [...t.links, { predecessor: from, relation: "FS", lag: 0 }],
     });
@@ -1795,7 +1902,28 @@ export function Schedule({
         <button
           disabled={chosen.length < 2}
           onClick={() => {
-            setDraft({ ...draft, tasks: chain(draft.tasks, chosen, sequence) });
+            const chained = chain(draft.tasks, chosen, sequence);
+            // A new link closes a circle when its predecessor ends up
+            // depending on its successor.
+            const groups = circleGroups(chained);
+            const closes = chained.some((t) => {
+              const before = new Set(
+                tasks.get(t.id)?.links.map((l) => l.predecessor),
+              );
+              return t.links.some(
+                (l) =>
+                  !before.has(l.predecessor) &&
+                  groups.has(t.id) &&
+                  groups.get(l.predecessor) === groups.get(t.id),
+              );
+            });
+            if (closes) {
+              setNotice(
+                "No se encadenaron: alguna de las actividades ya depende de una que va después, y se formaría un círculo.",
+              );
+              return;
+            }
+            setDraft({ ...draft, tasks: chained });
             setNotice(`Se encadenaron ${chosen.length} actividades en orden.`);
           }}
         >
@@ -2107,6 +2235,35 @@ export function Schedule({
       {problem && (
         <div className="error planner-problem" role="alert">
           {problem.message}
+          {(() => {
+            // A circle: one button per link of it, to break it. Only while
+            // the alert still describes the draft on screen.
+            const cycle = problem.info?.cycle ?? [];
+            if (cycle.length < 2 || failedDraft.current !== draft) return null;
+            const pairs = cycle.flatMap((a, k) => {
+              const b = cycle[(k + 1) % cycle.length];
+              // Whichever of the two depends on the other.
+              return tasks.get(a)?.links.some((l) => l.predecessor === b)
+                ? [[a, b]]
+                : tasks.get(b)?.links.some((l) => l.predecessor === a)
+                  ? [[b, a]]
+                  : [];
+            });
+            return pairs.map(([succ, pred]) => (
+              <button
+                key={`${succ}-${pred}`}
+                onClick={() =>
+                  patchTask(succ, {
+                    links: tasks
+                      .get(succ)!
+                      .links.filter((x) => x.predecessor !== pred),
+                  })
+                }
+              >
+                Quitar: «{names.get(succ)}» depende de «{names.get(pred)}»
+              </button>
+            ));
+          })()}
           {problem.info?.task && (
             <button
               onClick={() => {
