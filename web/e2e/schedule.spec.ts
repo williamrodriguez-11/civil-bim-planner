@@ -125,7 +125,7 @@ test("Arma un cronograma desde cero: pegar, fases, encadenar, hito, recalcular, 
     "Cimentación",
   );
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Exportar XML" }).click();
+  await page.getByRole("button", { name: "Exportar XML" }).click();
   const xml = await (await download).createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of xml!) chunks.push(chunk as Buffer);
@@ -822,4 +822,28 @@ test("Un círculo que ya existe se quita con un clic desde el aviso", async ({
   await expect(
     page.getByRole("button", { name: /^Inicio de Excavación:/ }),
   ).toHaveText("2 nov");
+});
+
+test("Si exportar falla, la página dice por qué", async ({ page }) => {
+  await page.request.post("/api/auth/register", {
+    data: { username: "exportar", password: "prueba de calendario" },
+  });
+  await page.request.post("/api/projects", { data: { name: "Obra" } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Programación", exact: true }).click();
+  await page.getByLabel("Primera actividad").fill("Excavación");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Guardar cronograma" }).click();
+  await expect(page.getByText("Cronograma guardado.")).toBeVisible();
+  await page.route(/schedule\.xml$/, (route) =>
+    route.fulfill({ status: 503, body: "" }),
+  );
+  await page.getByRole("button", { name: "Exportar XML" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "No se exportó el cronograma: el servidor respondió 503",
+  );
+  await page.unroute(/schedule\.xml$/);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar XML" }).click();
+  expect((await download).suggestedFilename()).toBe("Cronograma.xml");
 });

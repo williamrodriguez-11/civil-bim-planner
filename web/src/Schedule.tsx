@@ -526,6 +526,9 @@ export function Schedule({
   const [importing, setImporting] = useState(false);
   // A file that could not be read; the draft itself is still fine.
   const [importError, setImportError] = useState("");
+  // Why the last export failed, said on the page instead of a dead download.
+  const [exportError, setExportError] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   // An upload that answers after leaving the editor must not touch it.
   const mounted = useRef(true);
@@ -535,6 +538,41 @@ export function Schedule({
       mounted.current = false;
     };
   }, []);
+
+  async function exportXml() {
+    setExporting(true);
+    setExportError("");
+    try {
+      const res = await fetch(`/api/projects/${pid}/schedule.xml`);
+      if (!res.ok) {
+        if (res.status === 401)
+          window.dispatchEvent(new Event("civil-session-expired"));
+        const data = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof data.detail === "string"
+            ? data.detail
+            : `el servidor respondió ${res.status}. Espera un momento y vuelve a intentarlo.`,
+        );
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "Cronograma.xml";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      if (mounted.current)
+        setExportError(
+          e instanceof TypeError
+            ? "no hubo conexión con la página. Espera un momento y vuelve a intentarlo."
+            : cleanError(e),
+        );
+    } finally {
+      if (mounted.current) setExporting(false);
+    }
+  }
 
   async function importXml(file: File) {
     setImporting(true);
@@ -2054,15 +2092,17 @@ export function Schedule({
             setPrinting(true);
           }}
         />
-        <a
-          className={"btn" + (dirty ? " disabled" : "")}
-          aria-disabled={dirty}
-          title={dirty ? "Guarda el cronograma antes de exportarlo" : undefined}
-          href={dirty ? undefined : `/api/projects/${pid}/schedule.xml`}
-          download
+        <button
+          disabled={dirty || exporting}
+          title={
+            dirty
+              ? "Guarda el cronograma antes de exportarlo"
+              : "Descarga el cronograma para abrirlo en Microsoft Project"
+          }
+          onClick={exportXml}
         >
-          <Download size={15} /> Exportar XML
-        </a>
+          <Download size={15} /> {exporting ? "Exportando…" : "Exportar XML"}
+        </button>
         <label
           className={"btn" + (importing || saving ? " disabled" : "")}
           title="Trae un cronograma guardado como XML desde Microsoft Project"
@@ -2081,6 +2121,12 @@ export function Schedule({
           />
         </label>
       </div>
+      {exportError && (
+        <div className="error planner-problem" role="alert">
+          <span>No se exportó el cronograma: {exportError}</span>
+          <button onClick={() => setExportError("")}>Cerrar</button>
+        </div>
+      )}
       {importError && (
         <div className="error planner-problem" role="alert">
           <span>No se importó el archivo: {importError}</span>
